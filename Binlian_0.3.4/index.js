@@ -1484,7 +1484,7 @@ button { font-family: inherit; color: inherit; }
       const age = parseInt(entry.profile['年龄'], 10);
       entry.age = Number.isFinite(age) && age > 0 ? age : 20;
       entry.bg_key = entry.age <= 16 ? '111' : entry.age <= 26 ? '222' : entry.age <= 36 ? '333' : '444';
-      entry.img = lookupCharImage(entry.name);
+      entry.img = resolveCorpseImage(entry.name);
     });
 
     list.sort((a, b) => b.last_mid - a.last_mid || String(a.name).localeCompare(String(b.name)));
@@ -1493,6 +1493,8 @@ button { font-family: inherit; color: inherit; }
 
   /** 从 localStorage 的 mvu_char_img_cache 里取角色立绘 (老面板的取法) */
   function lookupCharImage(name) {
+    const key = String(name == null ? '' : name).trim();
+    if (!key) return '';
     const stores = [];
     try {
       if (host_win && host_win.localStorage) stores.push(host_win.localStorage);
@@ -1506,14 +1508,44 @@ button { font-family: inherit; color: inherit; }
     }
     for (const store of stores) {
       try {
-        const raw = store.getItem('mvu_char_img_cache') || '{}';
+        const raw = store.getItem(CHAR_IMG_CACHE_KEY) || '{}';
         const map = JSON.parse(raw);
-        if (map && map[name]) return String(map[name]);
+        if (!map || typeof map !== 'object') continue;
+        if (map[key]) return String(map[key]);
+        // 名字差个空格/后缀时也能认出来（角色名至少两个字才做包含匹配，避免单字误中）
+        const hit = Object.keys(map).find(k => k && (k === key || (k.length >= 2 && (key.indexOf(k) >= 0 || k.indexOf(key) >= 0))));
+        if (hit && map[hit]) return String(map[hit]);
       } catch (error) {
         console.warn(LOG_PREFIX, '读取 mvu_char_img_cache 失败 (只影响立绘背景)', error);
       }
     }
     return '';
+  }
+
+  /** 创意工坊图池里查这个角色（先精确，再保守的包含匹配） */
+  function workshopPoolFor(name) {
+    const map = readWorkshopImages();
+    const key = String(name == null ? '' : name).trim();
+    if (!key) return null;
+    if (map[key] && map[key].length) return map[key];
+    const hit = Object.keys(map).find(k => k && k.length >= 2 && (key.indexOf(k) >= 0 || k.indexOf(key) >= 0));
+    return hit ? map[hit] : null;
+  }
+
+  /**
+   * 角色在面板里该用哪张图 —— 口径与状态栏 getCharImages 保持一致：
+   *   mvu_char_img_cache(玩家手动翻的那张) > 创意工坊图池 > ''(退回按年龄分组的特写底图)
+   * 关键点：缓存里那张**不在工坊图池里**时不算数（工坊换过图/换了本地图，缓存可能还是旧的
+   * https 图），此时取工坊图池第一张 —— 这样"状态栏显示哪张，悬浮球面板就显示哪张"。
+   */
+  function resolveCorpseImage(name) {
+    const cached = lookupCharImage(name);
+    const pool = workshopPoolFor(name);
+    if (pool && pool.length) {
+      if (!cached || pool.indexOf(cached) < 0) return pool[0];
+      return cached;
+    }
+    return cached;
   }
 
   // ============================================================================================
@@ -4403,9 +4435,9 @@ button { font-family: inherit; color: inherit; }
   }
 
   /**
-   * 创意工坊改了图池（装/卸/导入角色）→ 立刻丢掉壁纸候选缓存。
-   * 事件由工坊脚本派发在酒馆网页（父窗口）上，所以这里也挂在父窗口；
-   * 不依赖 MVU 的 VARIABLE_UPDATE_ENDED，外部脚本写变量不保证触发它。
+   * 创意工坊改了图池（装/卸/导入角色）→ 只把壁纸候选缓存丢掉，不主动重建/重绘。
+   * 下次打开壁纸选择器时 loadBgOptions() 会现算一遍，天然拿到新图。
+   * 事件由工坊脚本派发在酒馆网页（父窗口）上，所以这里也挂在父窗口。
    */
   function registerWorkshopEvents() {
     if (workshop_listener_done) return;
@@ -4413,14 +4445,11 @@ button { font-family: inherit; color: inherit; }
       const win = host_win || window;
       if (!win || typeof win.addEventListener !== 'function') return;
       if (win.__cpWorkshopHook) win.removeEventListener('binlian-workshop-updated', win.__cpWorkshopHook);
-      win.__cpWorkshopHook = () => {
-        state.bg_options = null;
-        if (state.sheet === 'phone-bg' && !state.bg_loading) loadBgOptions(true);
-      };
+      win.__cpWorkshopHook = () => { state.bg_options = null; };
       win.addEventListener('binlian-workshop-updated', win.__cpWorkshopHook);
       workshop_listener_done = true;
     } catch (error) {
-      console.warn(LOG_PREFIX, '监听创意工坊更新事件失败 (壁纸候选要重开面板才会更新)', error);
+      console.warn(LOG_PREFIX, '监听创意工坊更新事件失败 (壁纸候选可能要多开一次面板才更新)', error);
     }
   }
 
@@ -4624,6 +4653,17 @@ button { font-family: inherit; color: inherit; }
         }),
         /** 手机消息: 挂了的已读签名数 / 是否已初始化 */
         seenInfo: () => ({ count: state.seen.length, init: state.seen_init }),
+        /**
+         * 立绘来源诊断: 每个角色分别是从哪弄到的图
+         *   cached = mvu_char_img_cache 里那张 / pool = 创意工坊图池 / used = 最终用在"全身"视图的图
+         * 排查"面板用的图不对"时先看这个。
+         */
+        images: () => state.corpses.map(corpse => ({
+          name: corpse.name,
+          cached: lookupCharImage(corpse.name),
+          pool: workshopPoolFor(corpse.name) || null,
+          used: corpse.img || '',
+        })),
         /** 手动清一条手机消息 (会写回最新楼层变量) */
         deletePhoneMessage,
         /** 锁定 / 解锁一条手机消息 (只改变量键名, 写回最新楼层) */

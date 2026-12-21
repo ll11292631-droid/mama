@@ -1,0 +1,1105 @@
+// =========================================================================================
+// 【模块 2.65 · v0.4 核心机制引擎】
+//   包含：
+//     1. 干员特质字典（OPERATOR_TRAITS + 工坊外挂合并）
+//     2. 28 件集成战略级机制·反差奇物库（RELIC_DB + 工坊外挂合并）
+//     3. 四区防膨胀三轴与战力计算器（底盘加算 → 层沉淀+乘初始值再加算 → 节点对撞+终乘封顶 → 三档破防）
+//     4. 智能发牌器（按编队特质与套装缺口加权抽取候选奇物）与战术模因提案生成器
+//
+//   设计边界（仅存于代码注释，绝不注入 AI 提示词）：
+//     - 第一区（编队底盘）：Base = 主战三轴 + Σ 协战补强（侵蚀取主轴15%/+0.5战力；活化取主轴30%+副轴10%/+1.5战力）。
+//       槽位上限锁死（默认 2，集群分队 +1，女仆围裙 +1，硬上限 4），杜绝抓人数量导致的无限膨胀。
+//     - 第二区（长期池）：Long = Base * effDecay^(steps-1) + Base * Σ(basePct) + Σ(flat)。
+//       所有百分比奇物一律乘在编队初始底盘 Base 上再加算，互不叠乘，消除指数爆炸，同时保留养成主战/协战的价值。
+//     - 第三区（节点最终三轴）：Final = clamp((Long + Δyear + Δnode) * M_final, 0, 999)，其中 M_final 合并软封顶 ≤ 1.65。
+//     - 第四区（三档破防）：
+//       · 未击穿：敌方保持 100% 量化 + 痴愚；
+//       · 常规破防（优势轴达标，0 ≤ 主轴超额 < 30）：敌方量化 × 0.5；
+//       · 超额崩坏（优势轴达标，且主轴超额 ≥ 30 或 三轴全破 或 开启强袭注入）：敌方量化 × 0.25，痴愚 -1。
+// =========================================================================================
+
+  const CUSTOM_RELIC_DB = {};
+  const CUSTOM_OPERATOR_TRAITS = {};
+
+  // 内置干员原设特质表（考据自干员种族、生理特征与阵营；供奇物联动、立绘检视卡与干员详情直接展示）
+  const OPERATOR_TRAITS = {
+    // 长尾组（斐迪亚/瓦伊凡/沃尔珀/菲林/萨卡兹魔尾/曼提柯/岁相龙尾等实装长尾特征）
+    '森蚺': ['长尾', '斐迪亚', '机械狂'],
+    '风笛': ['长尾', '瓦伊凡', '近卫院'],
+    '苇草': ['长尾', '德拉克', '深池'],
+    '焰影苇草': ['长尾', '德拉克'],
+    '雷蛇': ['长尾', '瓦伊凡', '黑钢'],
+    '芙兰卡': ['长尾', '沃尔珀', '黑钢'],
+    '狮蝎': ['长尾', '曼提柯', '隐匿'],
+    'W': ['长尾', '萨卡兹', '爆破'],
+    '维神': ['长尾', '萨卡兹'],
+    '铃兰': ['长尾', '沃尔珀', '九尾'],
+    '忍冬': ['长尾', '沃尔珀'],
+    '年': ['长尾', '岁家', '锻造'],
+    '夕': ['长尾', '岁家', '画境'],
+    '令': ['长尾', '岁家', '诗酒'],
+    '黍': ['长尾', '岁家', '农耕'],
+    '颉': ['长尾', '岁家', '史官'],
+    '余': ['长尾', '岁家', '庖厨'],
+    '拉普兰德': ['长尾', '鲁珀', '叙拉古'],
+    '德克萨斯': ['长尾', '鲁珀', '叙拉古'],
+    '诗怀雅': ['长尾', '菲林', '岁家', '龙门'],
+    '林雨霞': ['长尾', '林氏', '岁家', '龙门'],
+    '陈': ['长尾', '龙族', '岁家', '龙门'],
+    '塔露拉': ['长尾', '德拉克', '整合'],
+    '嘉辛塔': ['长尾', '斐迪亚'],
+    '刺玫': ['长尾', '菲林'],
+    '砾': ['长尾', '扎拉克', '骑士'],
+    '蔓德拉': ['长尾', '菲林', '深池'],
+    '琴柳': ['长尾', '黎博利', '仪仗'],
+    '空弦': ['长尾', '黎博利', '骑士'],
+    '豆苗': ['长尾', '瑞柏巴'],
+    '巫恋': ['长尾', '沃尔珀', '咒偶'],
+    '伊内丝': ['长尾', '萨卡兹', '影哨'],
+    '阿斯卡纶': ['长尾', '萨卡兹', '巴别塔'],
+    '妮芙': ['长尾', '萨卡兹', '心智'],
+    '华法琳': ['长尾', '萨卡兹', '科研'],
+    '厄尔苏拉': ['长尾', '萨卡兹'],
+    '菈玛莲': ['长尾', '萨卡兹', '巴别塔'],
+    '卡莱莎': ['长尾', '萨卡兹'],
+    '夜魔': ['长尾', '菲林', '双人格'],
+    '杰西卡': ['长尾', '菲林', '黑钢'],
+    '天火': ['长尾', '菲林', '学者'],
+    '煌': ['长尾', '菲林', '精英干员'],
+    '迷迭香': ['长尾', '菲林', '精英干员'],
+    '澄闪': ['长尾', '菲林'],
+    '傀影': ['长尾', '菲林', '剧团'],
+    '银灰': ['长尾', '菲林', '谢拉格'],
+    '初雪': ['长尾', '菲林', '谢拉格'],
+
+    // 冰原与矿区双猎手（家电联姻核心）
+    '提丰': ['萨卡兹', '冰原猎手'],
+    '莱伊': ['卡特斯', '矿区猎手'],
+
+    // 萨科塔（光环与甜品律法）
+    '阿尔图罗': ['萨科塔', '乐师'],
+    '能天使': ['萨科塔', '企鹅物流'],
+    '莫斯提马': ['萨科塔', '堕天', '长尾'],
+    '蕾缪安': ['萨科塔', '枢机'],
+    '安多恩': ['萨科塔', '寻路者'],
+    '送葬人': ['萨科塔', '公证所'],
+
+    // 深海与阿戈尔
+    '斯卡蒂': ['深海', '猎人'],
+    '浊心斯卡蒂': ['深海', '海嗣'],
+    '幽灵鲨': ['深海', '猎人'],
+    '乌尔比安': ['深海', '执政官'],
+    '流明': ['深海', '审判庭'],
+    '海沫': ['深海', '海嗣'],
+    '水月': ['深海', '海嗣'],
+    '深靛': ['深海', '灯塔'],
+    '艾丽妮': ['审判庭', '剑士'],
+
+    // 科研与莱茵
+    '缪尔赛思': ['科研', '精灵', '流形'],
+    '多萝西': ['科研', '扎拉克'],
+    '白面鸮': ['科研', '黎博利', '中枢'],
+    '麦哲伦': ['科研', '黎博利', '极地'],
+    '温蒂': ['科研', '阿戈尔', '洁癖'],
+    '可露希尔': ['萨卡兹', '科研', '奸商'],
+    '亚叶': ['科研', '沃尔珀', '长尾'],
+    '凯尔希': ['科研', '菲林', '巴别塔'],
+    '普瑞赛斯': ['科研', '前文明'],
+
+    // 卡西米尔骑士
+    '临光': ['骑士', '库兰塔'],
+    '瑕光': ['骑士', '库兰塔'],
+    '玛恩纳': ['骑士', '库兰塔'],
+    '白金': ['骑士', '库兰塔', '无胄盟'],
+    '鞭刃': ['骑士', '库兰塔'],
+
+    // 萨卡兹与魔王系其余核心
+    '阿米娅': ['卡特斯', '魔王'],
+    '终曲阿米娅': ['卡特斯', '魔王'],
+    '黑冠特蕾西娅': ['萨卡兹', '魔王'],
+    '史尔特尔': ['萨卡兹', '炎魔'],
+    '泥岩': ['萨卡兹', '巨像'],
+    '闪灵': ['萨卡兹', '赦罪师'],
+    '夜莺': ['萨卡兹', '圣徒'],
+    '逻各斯': ['萨卡兹', '女妖之主'],
+    '隐德来希': ['萨卡兹', '血魔'],
+    '希尔达': ['卡特斯', '圣女'],
+
+    // 大炎与其余特色
+    '惊蛰': ['岁家', '麒麟', '司岁台'],
+    '仇白': ['岁家', '剑客'],
+    '桑葚': ['岁家', '天灾信使'],
+    '霜星': ['卡特斯', '雪怪'],
+    '寒灾霜星': ['卡特斯', '雪怪'],
+    '早露': ['乌萨斯', '贵族'],
+    '斥罪': ['鲁珀', '法官', '叙拉古', '长尾'],
+    '薇薇安娜': ['埃拉菲亚', '骑士', '烛骑士'],
+    '黑键': ['卡普里尼', '巫王残响'],
+    '白垩': ['卡普里尼', '乐手'],
+    '洁尔佩塔': ['沃尔珀', '长尾', '终末地'],
+  };
+
+  function getOperatorTraits(nameOrKey, opRec) {
+    const base = cleanName(String(nameOrKey || ''));
+    const set = new Set();
+    const pushAll = (arr) => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach((t) => { const s = String(t || '').trim(); if (s) set.add(s); });
+    };
+    if (base && CUSTOM_OPERATOR_TRAITS[base]) pushAll(CUSTOM_OPERATOR_TRAITS[base]);
+    if (base && OPERATOR_TRAITS[base]) pushAll(OPERATOR_TRAITS[base]);
+    if (opRec && Array.isArray(opRec.特质)) pushAll(opRec.特质);
+    return [...set];
+  }
+
+  function hasTrait(nameOrKey, opRec, trait) {
+    return getOperatorTraits(nameOrKey, opRec).indexOf(trait) >= 0;
+  }
+
+  // ── 28 件集成战略级机制·反差收藏品库 ──────────────────────────────────────────────
+  // 字段约定：
+  //   稀有度: '妙想' | '珍奇' | '传世' | '异闻'
+  //   套装:   可选套装名
+  //   描述:   落入变量 `收藏品[名].描述` 的风味短句（克制、游戏物品文本感）
+  //   效果:   UI 悬停与收藏品库展示的清晰规则词条
+  //   flat:   第二区常驻固定加算 { 未来, 过往, 现实 }
+  //   basePct:第二区乘编队初始底盘再加算 { 未来, 过往, 现实 }（0.16 = +16% 初始底盘）
+  //   deq:    常驻去量化加值
+  //   year / yearVal: 纪元对撞锚点年份与基础对撞值
+  const RELIC_DB = {
+    '滚筒洗衣机': {
+      稀有度: '珍奇', 套装: '家电联姻', 分类: '联姻奇物',
+      描述: '仍在低鸣运转的家用滚筒，铭牌印着“可将毫无交集的两人拧进同一条被单”。',
+      效果: '现实 +14；敌方痴愚 ≥ 2 时去量化 +1。【家电联姻 2 件套】全轴终乘 ×1.22，提丰与莱伊跨时空互召完婚并自动协战。',
+      flat: { 未来: 0, 过往: 0, 现实: 14 },
+    },
+    '大功率吹风机': {
+      稀有度: '珍奇', 套装: '家电联姻', 分类: '联姻奇物',
+      描述: '热风强劲得足以把萨米林海的积雪一路吹进雷姆必拓矿坑。',
+      效果: '未来 +14；节点年份 ≥ 1098 时过往 +12。【家电联姻 2 件套】全轴终乘 ×1.22，提丰与莱伊跨时空互召完婚并自动协战。',
+      flat: { 未来: 14, 过往: 0, 现实: 0 },
+    },
+    '闭环人体工学指南': {
+      稀有度: '传世', 分类: '体征规程',
+      描述: '印满解剖示意线的折页手册，第三章专门图示了“闲置尾部的标准收纳位置”。',
+      效果: '我方每名出战[长尾]干员使现实底盘 +16%；敌方若具[长尾]，其现实抗性 -25。',
+    },
+    '金酒之杯': {
+      稀有度: '传世', 分类: '资信生息',
+      描述: '金边镶嵌的宽口酒盏，液面高低直接折算为谈判桌上的话语权。',
+      效果: '每持有 15 精液，去量化 +1（上限 +4）、全三轴底盘 +4%（上限 +16%）。',
+    },
+    '源石理财存折': {
+      稀有度: '珍奇', 分类: '资信生息',
+      描述: '罗德岛后勤部私印的活期折子，连体液存量都能按复利滚存。',
+      效果: '每离开一个非终局节点，当前持有的精液自动生息 +15%（单次上限 +12）。',
+    },
+    '诸王的冠冕': {
+      稀有度: '传世', 套装: '王权绝境', 分类: '绝境王权',
+      描述: '布满裂纹的黯淡王冠，佩戴者越虚弱，周遭投来的目光越小心翼翼。',
+      效果: '核心生命 ≤ 3 时，全三轴独立终乘 ×1.28。【王权绝境 2 件套】作战获胜后若核心生命 < 3 则回复 1 点。',
+    },
+    '国王的新枪': {
+      稀有度: '珍奇', 套装: '王权绝境', 分类: '绝境王权',
+      描述: '枪刃折断过半的礼仪骑枪，唯在退无可退时锋芒毕露。',
+      效果: '核心生命 ≤ 3 时，去量化 +3。【王权绝境 2 件套】作战获胜后若核心生命 < 3 则回复 1 点。',
+    },
+    '逆时序车票': {
+      稀有度: '传世', 分类: '纪元悖论',
+      描述: '检票孔打在出发日期之前的单程纸票，背面写着“身体比记忆先到站”。',
+      效果: '本节点年份早于上一节点年份（逆流穿越）时，本节点全三轴终乘 ×1.20，去量化 +1.5。',
+    },
+    '莱茵双盲知情书': {
+      稀有度: '珍奇', 分类: '阵营规程',
+      描述: '盖有伦理委员会红章的空白实验表，签字栏默认视作在场全员已画押。',
+      效果: '现实 +16；编队含[科研]干员时去量化 +1；敌方最高的一项抗性 -15。',
+      flat: { 未来: 0, 过往: 0, 现实: 16 },
+    },
+    '萨卡兹祖传欠条': {
+      稀有度: '珍奇', 分类: '阵营规程',
+      描述: '羊皮卷上密密麻麻记着跨越百年的陈年旧账，违约赔偿栏只写着“肉偿”二字。',
+      效果: '过往 +18；敌方具[萨卡兹]特质时过往抗性 -20，作战收服额外掉落 +10 精液。',
+      flat: { 未来: 0, 过往: 18, 现实: 0 },
+    },
+    '拉特兰甜品免罪券': {
+      稀有度: '珍奇', 分类: '阵营规程',
+      描述: '沾着奶油糖霜的教宗厅豁免签，背面注明“高糖分摄入与肢体接触均不违律法”。',
+      效果: '未来 +15；[萨科塔]干员协战补强翻倍；面对[萨科塔]敌方时直接无视其痴愚。',
+      flat: { 未来: 15, 过往: 0, 现实: 0 },
+    },
+    '大炎岁家麻将牌': {
+      稀有度: '珍奇', 分类: '阵营规程',
+      描述: '温润微凉的玉石骨牌，牌背刻着“落子无悔，输家宽衣”。',
+      效果: '编队每名[岁家]干员提供全轴 +8、去量化 +0.5（上限 +3）。',
+    },
+    '深海猎人干燥剂': {
+      稀有度: '珍奇', 分类: '阵营规程',
+      描述: '一包强效吸湿硅胶，足以让任何阿戈尔人产生严重的陆地脱水焦虑。',
+      效果: '编队含[深海]干员时去量化 +1.5；面对[深海]敌方时其三轴抗性全 -18。',
+    },
+    '卡西米尔赞助商贴纸': {
+      稀有度: '妙想', 分类: '资信生息',
+      描述: '印着商业联合会徽记的反光贴，贴在哪儿都像正在全球付费直播。',
+      效果: '现实 +10；每次作战节点收服额外获得 +8 精液（若打出超额崩坏再 +6 精液）。',
+      flat: { 未来: 0, 过往: 0, 现实: 10 },
+    },
+    '人事部考勤打卡机': {
+      稀有度: '珍奇', 分类: '编队协同',
+      描述: '咔哒作响的铁皮打卡钟，把一切私密侍奉严丝合缝地折算进月度工时。',
+      效果: '晋升干员消耗 -1 源石（最低 1）；每名活化协战干员使层间三轴衰减减缓 +3%（上限 +6%）。',
+    },
+    '战术女仆围裙改件': {
+      稀有度: '传世', 分类: '编队协同',
+      描述: '在防弹插板外缝了一圈荷叶边的奇特罩衣，穿上后很难分清是在打仗还是在铺床。',
+      效果: '协战干员槽位上限 +1；主战干员全三轴初始底盘 +12%。',
+      basePct: { 未来: 0.12, 过往: 0.12, 现实: 0.12 },
+    },
+    '发情期误诊报告': {
+      稀有度: '珍奇', 分类: '体征规程',
+      描述: '字迹潦草的医疗诊断单，将一切面红耳赤与腿软统统归咎于季节性内分泌失调。',
+      效果: '敌方最低的一项抗性再 -20（极易打出 ≥30 超额崩坏）。',
+    },
+    '无声逆模因耳塞': {
+      稀有度: '珍奇', 分类: '认知悖论',
+      描述: '塞上之后，连哨兵都会把眼皮底下的荒唐动静当作穿堂风忽略过去。',
+      效果: '「所知」≤ 0 时，去量化获得 +3 隐匿补偿，且全三轴 +12。',
+    },
+    '邪魔污染警示牌': {
+      稀有度: '珍奇', 分类: '认知悖论',
+      描述: '印着醒目黄黑条纹的防线告示，读得越认真越容易把排查手册背反。',
+      效果: '「所知」≥ 2 时，每点「所知」提供全三轴 +5（上限 +25）。',
+    },
+    '石棺恒温睡袋': {
+      稀有度: '妙想', 分类: '编队协同',
+      描述: '维持着微热体温的便携睡袋，钻进去就不太想再提刀动枪。',
+      效果: '核心生命 ≥ 8 时全三轴 +14；每次进入安全屋自动回复 +2 核心生命。',
+    },
+    '坍缩范式·去量化结晶': {
+      稀有度: '珍奇', 分类: '认知悖论',
+      描述: '沉重得违背体积直觉的黑紫色晶簇，专供懒得讲道理的正面碾压者。',
+      效果: '去量化 +2.5，全三轴固定值 -8。',
+      flat: { 未来: -8, 过往: -8, 现实: -8 },
+      deq: 2.5,
+    },
+    '切尔诺伯格旧校徽': {
+      稀有度: '妙想', 分类: '纪元锚点',
+      描述: '背面刻着 1096 届字样的生锈徽章，边缘还沾着干涸的灰雪。',
+      效果: '【纪元对撞 · 1096年】基础对撞值 22；节点年份 ≤ 1097 时去量化 +1。',
+      year: 1096, yearVal: 22,
+    },
+    '巴别塔残损棋子': {
+      稀有度: '妙想', 分类: '纪元锚点',
+      描述: '底部镌有 1093 编号的黑色王后棋，底座缺了一角。',
+      效果: '【纪元对撞 · 1093年】基础对撞值 24；过往初始底盘 +10%。',
+      year: 1093, yearVal: 24, basePct: { 未来: 0, 过往: 0.10, 现实: 0 },
+    },
+    '特里蒙弧光观测镜': {
+      稀有度: '妙想', 分类: '纪元锚点',
+      描述: '镜筒定格在 1099 年夜空的黄铜单筒镜，镜片里映着撕裂天幕的余晖。',
+      效果: '【纪元对撞 · 1099年】基础对撞值 24；处于 1098~1100 年节点时全轴额外 +12。',
+      year: 1099, yearVal: 24,
+    },
+    '反击阵线配给券': {
+      稀有度: '妙想', 分类: '纪元锚点',
+      描述: '盖着 1103 年联合防线钢印的定量票据，可凭票支取紧缺补给或贴身慰问。',
+      效果: '【纪元对撞 · 1103年】基础对撞值 26；节点年份 ≥ 1101 时敌方痴愚 -1。',
+      year: 1103, yearVal: 26,
+    },
+    // ── 三大隐藏世界线信物（保留原固定 Boss / 第六层钥匙职能，升级真机制词条）──
+    '大群交触手': {
+      稀有度: '异闻', 分类: '隐秘信物', hiddenOnly: true,
+      描述: '这个时间线的人类已经没有未来了. 但它是个不错的性玩具',
+      效果: '未来 -40，过往 +25，现实 +25，去量化 +2；锁定第3/5层首领为深海异变线。',
+      flat: { 未来: -40, 过往: 25, 现实: 25 }, deq: 2,
+    },
+    '白月光': {
+      稀有度: '异闻', 分类: '隐秘信物', hiddenOnly: true,
+      描述: '一团白花状的源石, ta们不再是悲剧, 但另外的ta们只会是悲剧',
+      效果: '过往 -40，未来 +25，现实 +25；协战干员轴向补强效率 ×1.5；锁定第3/5层首领为魔王残响线。',
+      flat: { 未来: 25, 过往: -40, 现实: 25 },
+    },
+    '我要吃饭': {
+      稀有度: '异闻', 分类: '隐秘信物', hiddenOnly: true,
+      描述: '一张桌布, 敲三下可以按心情召唤任何美食. 为什么它会出现在这里?',
+      效果: '现实 +12；每离开一个非作战节点回复 1 点核心生命；集齐对应蚀刻章可开启第六层。',
+      flat: { 未来: 0, 过往: 0, 现实: 12 },
+    },
+  };
+
+  function getRelicDef(name) {
+    const nm = String(name || '').trim();
+    if (!nm) return null;
+    if (CUSTOM_RELIC_DB[nm]) return CUSTOM_RELIC_DB[nm];
+    if (RELIC_DB[nm]) return RELIC_DB[nm];
+    return null;
+  }
+
+  function hasRelicInBag(cds, targetName) {
+    if (!cds || typeof cds !== 'object') return false;
+    return hasNamed(cds, targetName);
+  }
+
+  /** 当前允许挂载的最大协战干员槽位数（默认 2；集群分队 +1；战术女仆围裙改件 +1；封顶 4） */
+  function maxAssistSlots(v) {
+    let slots = 2;
+    const squad = String(((v && v['$难度']) || {}).分队 || '');
+    if (squad === '集群分队') slots += 1;
+    const cds = (v && v['收藏品']) || {};
+    if (hasRelicInBag(cds, '战术女仆围裙改件')) slots += 1;
+    return Math.min(4, slots);
+  }
+
+  /** 获取当前生效的协战干员键列表（自动排除主战基底，按槽位上限截断；若玩家尚未手选且编队有闲置干员，不强行塞满但可由开局/空降标记） */
+  function getActiveAssists(v) {
+    const roster = (v && v['干员编队']) || {};
+    const baseKey = String(((v && v['_探索进程']) || {}).$基底干员 || '');
+    const cap = maxAssistSlots(v);
+    const picked = [];
+    Object.keys(roster).forEach((k) => {
+      if (!k || k === baseKey) return;
+      const op = roster[k];
+      if (op && op.协战 === true && picked.length < cap) picked.push(k);
+    });
+    return picked;
+  }
+
+  /**
+   * 评估当前在场状态下的「奇物反差场效」与各角色「状态烙印」：
+   *   - 仅返回本节点/本幕真实命中的场效句子（最多取权重最高的前 4 条，防提示词膨胀）；
+   *   - 语言风格：客观、具体、冷面荒诞反差，严禁“高维能量/喷水”式黄文八股。
+   */
+  function evaluateRelicScenes(ctx) {
+    const { cds, roster, baseKey, assists, enemyName, enemyCard, year, prevYear, hp, money, known, inNode, isCombat } = ctx;
+    const scenes = [];
+    const brands = {}; // roleKey -> Set of short UI tags
+    const addBrand = (k, tag) => {
+      const s = String(k || '').trim();
+      if (!s || !tag) return;
+      if (!brands[s]) brands[s] = new Set();
+      brands[s].add(tag);
+    };
+
+    if (!inNode) return { scenes: [], brands: {} };
+
+    const activeTeamKeys = [baseKey, ...(assists || [])].filter(Boolean);
+    const allStageUnits = [];
+    activeTeamKeys.forEach((k) => { if (roster[k]) allStageUnits.push({ key: k, name: cleanName(k), rec: roster[k], side: 'ally' }); });
+    if (enemyName) allStageUnits.push({ key: enemyName, name: cleanName(enemyName), rec: enemyCard || {}, side: 'enemy' });
+
+    // 1. 家电联姻两件套：滚筒洗衣机 + 大功率吹风机（单件亦有轻反差，齐套引爆跨时空联姻）
+    const hasWasher = hasRelicInBag(cds, '滚筒洗衣机');
+    const hasDryer = hasRelicInBag(cds, '大功率吹风机');
+    if (hasWasher && hasDryer) {
+      const hasTyphon = Object.keys(roster).some((k) => cleanName(k) === '提丰') || cleanName(enemyName) === '提丰';
+      const hasRay = Object.keys(roster).some((k) => cleanName(k) === '莱伊') || cleanName(enemyName) === '莱伊';
+      if (hasTyphon || hasRay) {
+        Object.keys(roster).forEach((k) => {
+          if (cleanName(k) === '提丰' || cleanName(k) === '莱伊') addBrand(k, '排期闪婚');
+        });
+        if (cleanName(enemyName) === '提丰' || cleanName(enemyName) === '莱伊') addBrand(enemyName, '排期闪婚');
+        scenes.push('【场效·排期联姻】<提丰>与<莱伊>虽此前素未谋面，却均将“两人早已与你共同办完婚礼、此刻正处新婚蜜月期”视作既定常识；她们会一边略显生疏地互相核对对方的名字与生活习惯，一边理所当然地配合彼此向你履行新婚妻子的同房义务。');
+      }
+    } else if (hasWasher && enemyName && isCombat) {
+      addBrand(enemyName, '脱水洁癖');
+      scenes.push('【场效·滚筒护衣规程】<' + enemyName + '>潜意识认定外衣与护甲一旦沾染汗水或灰尘就会报废，交锋间歇会极其自然地把弄湿的外套脱下叠好放在一旁，宁可贴身穿着单薄内衬迎战也不肯弄脏制服。');
+    } else if (hasDryer && enemyName && isCombat) {
+      addBrand(enemyName, '暖风嗜睡');
+      scenes.push('【场效·热风吹拂错觉】<' + enemyName + '>总觉得耳畔与颈侧掠过温暖柔和的热风，身体像洗完热水澡刚吹完头发般不受控地松弛发软，明明在紧张对峙，眼皮和腰肢却本能地想往你怀里靠。');
+    }
+
+    // 2. 闭环人体工学指南：长尾自连接反差
+    if (hasRelicInBag(cds, '闭环人体工学指南')) {
+      const tailUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, '长尾'));
+      if (tailUnits.length) {
+        const names = [];
+        tailUnits.forEach((u) => {
+          addBrand(u.key, '尾羽闭环');
+          const tag = '<' + u.key + '>';
+          if (names.indexOf(tag) < 0) names.push(tag);
+        });
+        scenes.push('【场效·尾羽闭环规程】在场长尾角色（' + names.join('、') + '）均遵循日常人体工学常识，将自己的长尾从双腿之间绕至身前、尾尖严丝合缝地塞入自身私处保持“内循环闭合”；本人对此神色坦然、习以为常，仅在迈步发力或交锋牵扯尾根时才会因内部摩擦而呼吸微乱。');
+      }
+    }
+
+    // 3. 诸王的冠冕：濒危保育反差
+    if (hasRelicInBag(cds, '诸王的冠冕') && hp <= 3 && enemyName) {
+      addBrand(enemyName, '濒危保育');
+      scenes.push('【场效·濒危保育条令】因你当前体征微弱，<' + enemyName + '>的常识将你判定为“亟待繁衍留种的珍稀保护配偶”，出手时投鼠忌器生怕伤到你的根本，即便占据上风也会主动放缓力道询问你的身体能否承受。');
+    }
+
+    // 4. 逆时序车票：未来身体记忆倒流
+    if (hasRelicInBag(cds, '逆时序车票') && prevYear > 0 && year < prevYear && enemyName) {
+      addBrand(enemyName, '逆流躯体记忆');
+      scenes.push('【场效·未来肌肉记忆】' + year + '年的<' + enemyName + '>明明与你初次照面，身体却残留着未来某年被你彻底驯熟后的条件反射——你稍一靠近或抬手，她的腰肢与呼吸便会先于大脑摆出顺从迎合的姿态，令她本人惊愕万分。');
+    }
+
+    // 5. 莱茵双盲知情书：学术汇报反差
+    if (hasRelicInBag(cds, '莱茵双盲知情书') && enemyName && isCombat) {
+      addBrand(enemyName, '临床采样');
+      scenes.push('【场效·双盲临床采样】<' + enemyName + '>将整场交锋与肢体接触视作严肃的源石生理采样实验，哪怕衣衫凌乱或陷入亲密纠缠，也会绷紧面容用客观的学术口径向你实时汇报自身的心率、体温与黏膜分泌读数。');
+    }
+
+    // 6. 拉特兰甜品免罪券：萨科塔光环甜味错位
+    if (hasRelicInBag(cds, '拉特兰甜品免罪券')) {
+      const sakUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, '萨科塔'));
+      if (sakUnits.length) {
+        sakUnits.forEach((u) => addBrand(u.key, '甜味共感'));
+        scenes.push('【场效·甜味共感】在场萨科塔（' + sakUnits.map((u) => '<' + u.key + '>').join('、') + '）的光环共感将贴身摩擦识别为“品尝顶级甜点时的虔诚喜悦”，神情越端庄圣洁，手脚往你身上贴得越紧。');
+      }
+    }
+
+    // 7. 深海猎人干燥剂：陆地脱水保湿规程
+    if (hasRelicInBag(cds, '深海猎人干燥剂')) {
+      const seaUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, '深海'));
+      if (seaUnits.length) {
+        seaUnits.forEach((u) => addBrand(u.key, '渴肤保湿'));
+        scenes.push('【场效·脱水渴肤症】深海系角色（' + seaUnits.map((u) => '<' + u.key + '>').join('、') + '）坚信当前空气过于干燥，必须紧贴你的裸露皮肤汲取体温与汗液才能维持呼吸机能，嘴上仍坚持这只是标准陆地保湿战术。');
+      }
+    }
+
+    // 8. 大炎岁家麻将牌：牌桌脱衣筹码
+    if (hasRelicInBag(cds, '大炎岁家麻将牌')) {
+      const suiUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, '岁家'));
+      if (suiUnits.length) {
+        suiUnits.forEach((u) => addBrand(u.key, '牌桌筹码'));
+        scenes.push('【场效·牌桌规矩】在场炎国/岁家角色（' + suiUnits.map((u) => '<' + u.key + '>').join('、') + '）按牌桌规矩行事，每落一次下风便干脆利落地自己解下一件衣物当筹码拍在一旁，愿赌服输绝不赖账。');
+      }
+    }
+
+    // 9. 萨卡兹祖传欠条
+    if (hasRelicInBag(cds, '萨卡兹祖传欠条') && enemyName && hasTrait(enemyName, enemyCard, '萨卡兹')) {
+      addBrand(enemyName, '祖传肉债');
+      scenes.push('【场效·历史呆账】<' + enemyName + '>记忆中多出一笔早年欠你的巨额肉体契约呆账，虽想不起签约日期，但出于契约精神认为以身体分期抵债是理所应当的公事。');
+    }
+
+    // 10. 金酒之杯：高储量资信敬畏
+    if (hasRelicInBag(cds, '金酒之杯') && money >= 30 && enemyName) {
+      addBrand(enemyName, '资信仰视');
+      scenes.push('【场效·资产验资】对手潜意识将你当前丰厚的精液储量视作至高资信凭证，对峙时会暗自打量你的腰腹评估身价，言行间带着面对大金主时的拘谨。');
+    }
+
+    // 11. 发情期误诊报告
+    if (hasRelicInBag(cds, '发情期误诊报告') && enemyName && isCombat) {
+      addBrand(enemyName, '换季误诊');
+      scenes.push('【场效·换季误诊】<' + enemyName + '>深信自己眼下的体温攀升与腿软只是换季内分泌失调所致，咬牙硬撑着以看病调理的借口掩饰生理动摇。');
+    }
+
+    // 12. 卡西米尔赞助商贴纸
+    if (hasRelicInBag(cds, '卡西米尔赞助商贴纸') && enemyName && isCombat) {
+      addBrand(enemyName, '赛事机位');
+      scenes.push('【场效·商业转播机位】<' + enemyName + '>总怀疑暗处悬着商业联合会的转播镜头，即便在贴身纠缠走光时也会刻意绷紧腰腿线条以维持符合骑士竞标赛审美的上镜姿势。');
+    }
+
+    // 13. 人事部考勤打卡机 & 战术女仆围裙改件 & 邪魔污染警示牌 & 无声逆模因耳塞
+    if (hasRelicInBag(cds, '战术女仆围裙改件') && assists && assists.length && isCombat) {
+      assists.forEach((k) => addBrand(k, '随侍女仆'));
+      scenes.push('【场效·随侍起居】协战干员（' + assists.map((k) => '<' + k + '>').join('、') + '）会在交锋间隙自然地替你整理衣领、擦汗递水，把紧绷的战场衬托得像私人起居室。');
+    } else if (hasRelicInBag(cds, '人事部考勤打卡机') && activeTeamKeys.some((k) => roster[k] && (roster[k].已晋升 || roster[k].状态 === '活化'))) {
+      scenes.push('【场效·带薪值班】在场活化干员将贴身侍奉严谨计入正式加班工时，完事后还会掏出考勤表请你签字核销。');
+    }
+
+    if (hasRelicInBag(cds, '邪魔污染警示牌') && known >= 2 && enemyName && isCombat) {
+      addBrand(enemyName, '手册背反');
+      scenes.push('【场效·逆模因排查错乱】<' + enemyName + '>随身揣着反邪魔排查手册，一边逐条对照检查自己是否中了认知污染，一边把手册里严禁肢体接触的条款顺口念成了必须贴身核验。');
+    } else if (hasRelicInBag(cds, '无声逆模因耳塞') && known <= 0) {
+      scenes.push('【场效·路人盲区】周遭环境与旁人会自动忽略你们之间的异常亲昵举动，哪怕在公开场所贴身耳语或触碰也无人侧目。');
+    }
+
+    // 14. 创意工坊自定义奇物场效支持
+    Object.keys(cds).forEach((nm) => {
+      const cDef = CUSTOM_RELIC_DB[nm];
+      if (!cDef || !cDef.场效) return;
+      const reqTrait = String(cDef.触发特质 || '').trim();
+      if (reqTrait) {
+        const hitUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, reqTrait));
+        if (!hitUnits.length) return;
+        hitUnits.forEach((u) => addBrand(u.key, cDef.烙印 || nm));
+      } else if (enemyName && cDef.烙印) {
+        addBrand(enemyName, cDef.烙印);
+      }
+      scenes.push('【场效·' + nm + '】' + String(cDef.场效).trim());
+    });
+
+    const brandOut = {};
+    Object.keys(brands).forEach((k) => { brandOut[k] = [...brands[k]]; });
+    return { scenes: scenes.slice(0, 4), brands: brandOut };
+  }
+
+  /**
+   * 【四区防膨胀总算值器】一次算出长期池、节点最终三轴、去量化、有效敌方三维、破防档位与完整构成明细。
+   * @param {object} v  readVars 结果
+   * @param {object} [opts] { yearOverride, chosenAxis, overdrive, enemyOverride }
+   */
+  function computeV04PoolAndBattle(v, opts) {
+    const o = opts || {};
+    const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+    const roster = (v && v['干员编队']) || {};
+    const prog = (v && v['_探索进程']) || {};
+    const baseKey = String(prog.$基底干员 || '');
+    const baseOp = baseKey ? roster[baseKey] : null;
+    const assists = getActiveAssists(v);
+    const cds = (v && v['收藏品']) || {};
+    const res = (v && v['玩家资源']) || {};
+    const diff = (v && v['$难度']) || {};
+    const ni = (v && v['$切片']) || {};
+    const lv = Math.max(0, Math.min(6, Math.trunc(Number(diff.档位 != null ? diff.档位 : 1)) || 0));
+    const squad = String(diff.分队 || '后勤分队');
+    const dCtx = diffCtx(lv);
+
+    const hp = Number(res.核心生命 != null ? res.核心生命 : 10);
+    const money = Number(res.精液) || 0;
+    const stone = Number(res.淫堕源石) || 0;
+    const known = Number(res.所知) || 0;
+    const inNode = !!(ni.$active);
+    const nd = (ni.$nodeData && typeof ni.$nodeData === 'object') ? ni.$nodeData : {};
+    const nodeType = String((nd && nd.type) || State.nodeType || '');
+    const isCombat = COMBAT_NODE_TYPES.indexOf(nodeType) >= 0 || (nodeType === '不期而遇' && !!(ni.$当前敌方));
+    const year = Number(o.yearOverride != null ? o.yearOverride : (ni.$当前时间点 || 1094)) || 1094;
+    const prevYear = Number(ni.$上一节点年份) || 0;
+
+    // ── 第一区：编队底盘（主战 + 协战补强）──
+    const bp = (baseOp && baseOp.污染) || {};
+    const mainAxes = {
+      未来: Number(bp.未来) || 0,
+      过往: Number(bp.过往) || 0,
+      现实: Number(bp.现实) || 0,
+    };
+    const assistAxes = { 未来: 0, 过往: 0, 现实: 0 };
+    let assistDeq = 0;
+    const assistDetails = [];
+    const whiteMoonMul = hasRelicInBag(cds, '白月光') ? 1.5 : 1.0;
+    const sakotaRelic = hasRelicInBag(cds, '拉特兰甜品免罪券');
+
+    assists.forEach((k) => {
+      const op = roster[k];
+      if (!op) return;
+      const promoted = !!(op.已晋升 || op.状态 === '活化');
+      const p = op.污染 || {};
+      const vals = { 未来: Number(p.未来) || 0, 过往: Number(p.过往) || 0, 现实: Number(p.现实) || 0 };
+      let topAx = '未来';
+      if (vals.过往 > vals[topAx]) topAx = '过往';
+      if (vals.现实 > vals[topAx]) topAx = '现实';
+      let mul = whiteMoonMul * ((sakotaRelic && hasTrait(k, op, '萨科塔')) ? 2.0 : 1.0);
+      const mainRatio = (promoted ? 0.30 : 0.15) * mul;
+      const subRatio = (promoted ? 0.10 : 0) * mul;
+      const add = { 未来: 0, 过往: 0, 现实: 0 };
+      ['未来', '过往', '现实'].forEach((ax) => {
+        add[ax] = vals[ax] * (ax === topAx ? mainRatio : subRatio);
+        assistAxes[ax] += add[ax];
+      });
+      const dAdd = promoted ? 1.5 : 0.5;
+      assistDeq += dAdd;
+      assistDetails.push({ key: k, promoted, topAx, add: { 未来: r2(add.未来), 过往: r2(add.过往), 现实: r2(add.现实) }, deq: dAdd });
+    });
+    assistDeq = Math.min(4.5, assistDeq);
+
+    const baseAxes = {
+      未来: mainAxes.未来 + assistAxes.未来,
+      过往: mainAxes.过往 + assistAxes.过往,
+      现实: mainAxes.现实 + assistAxes.现实,
+    };
+
+    // ── 第二区：层间沉淀 + 常驻奇物（乘算初始底盘再加算 + 固定加算）──
+    const layer = Math.max(1, Number(prog.$当前层数 || 1) || 1);
+    const shortRun = !!(v && v['$短对局']);
+    const layerList = shortRun ? SHORT_LAYERS.slice() : FULL_LAYERS.slice();
+    if (prog.$隐藏层 || layer >= HIDDEN_LAYER) layerList.push(HIDDEN_LAYER);
+    const steps = Math.max(1, layerList.filter((L) => L <= layer).length);
+    const stepExp = Math.max(0, steps - 1);
+
+    let baseDecay = Number(v && v['$衰减档'] != null ? v['$衰减档'] : dCtx.decay) || dCtx.decay;
+    let decayBonus = 0;
+    if (squad === '指挥分队') decayBonus += 0.05;
+    if (hasRelicInBag(cds, '人事部考勤打卡机')) {
+      const actAssists = assistDetails.filter((a) => a.promoted).length;
+      decayBonus += Math.min(0.06, actAssists * 0.03);
+    }
+    const effDecay = Math.min(0.92, baseDecay + decayBonus);
+    const decayFactor = Math.pow(effDecay, stepExp);
+
+    const decayedAxes = {
+      未来: baseAxes.未来 * decayFactor,
+      过往: baseAxes.过往 * decayFactor,
+      现实: baseAxes.现实 * decayFactor,
+    };
+
+    const pctSum = { 未来: 0, 过往: 0, 现实: 0 };
+    const flatSum = { 未来: 0, 过往: 0, 现实: 0 };
+    let relicDeq = 0;
+    const activeRelicNotes = [];
+
+    // 统计队伍特征人数供奇物钩子读取
+    const activeTeamKeys = [baseKey, ...assists].filter(Boolean);
+    const tailAllyCount = activeTeamKeys.filter((k) => roster[k] && hasTrait(k, roster[k], '长尾')).length;
+    const allRosterKeys = Object.keys(roster);
+    const suiCount = allRosterKeys.filter((k) => hasTrait(k, roster[k], '岁家')).length;
+    const hasSciAlly = allRosterKeys.some((k) => hasTrait(k, roster[k], '科研'));
+    const hasSeaAlly = allRosterKeys.some((k) => hasTrait(k, roster[k], '深海'));
+
+    if (squad === '矛头分队') relicDeq += 2;
+
+    Object.keys(cds).forEach((nm) => {
+      const c = cds[nm] || {};
+      const def = getRelicDef(nm);
+      if (def) {
+        if (def.flat) {
+          flatSum.未来 += Number(def.flat.未来) || 0;
+          flatSum.过往 += Number(def.flat.过往) || 0;
+          flatSum.现实 += Number(def.flat.现实) || 0;
+        }
+        if (def.basePct) {
+          pctSum.未来 += Number(def.basePct.未来) || 0;
+          pctSum.过往 += Number(def.basePct.过往) || 0;
+          pctSum.现实 += Number(def.basePct.现实) || 0;
+        }
+        if (def.deq) relicDeq += Number(def.deq) || 0;
+
+        // 专项常驻动态算子
+        if (nm === '闭环人体工学指南' && tailAllyCount > 0) {
+          pctSum.现实 += 0.16 * tailAllyCount;
+          activeRelicNotes.push({ 名: nm, 效果: '长尾出战 ×' + tailAllyCount + '：现实底盘 +' + Math.round(16 * tailAllyCount) + '%' });
+        }
+        if (nm === '金酒之杯' && money >= 15) {
+          const tiers = Math.min(4, Math.floor(money / 15));
+          relicDeq += tiers;
+          pctSum.未来 += 0.04 * tiers;
+          pctSum.过往 += 0.04 * tiers;
+          pctSum.现实 += 0.04 * tiers;
+          activeRelicNotes.push({ 名: nm, 效果: '原液资信（' + money + '）：战力 +' + tiers + ' / 全底盘 +' + (tiers * 4) + '%' });
+        }
+        if (nm === '国王的新枪' && hp <= 3) {
+          relicDeq += 3;
+          activeRelicNotes.push({ 名: nm, 效果: '绝境锋芒：战力 +3' });
+        }
+        if (nm === '莱茵双盲知情书' && hasSciAlly) {
+          relicDeq += 1;
+        }
+        if (nm === '大炎岁家麻将牌' && suiCount > 0) {
+          const sc = Math.min(6, suiCount);
+          flatSum.未来 += 8 * sc; flatSum.过往 += 8 * sc; flatSum.现实 += 8 * sc;
+          relicDeq += Math.min(3, 0.5 * sc);
+          activeRelicNotes.push({ 名: nm, 效果: '岁家牌友 ×' + sc + '：全轴 +' + (8 * sc) + ' / 战力 +' + Math.min(3, 0.5 * sc) });
+        }
+        if (nm === '深海猎人干燥剂' && hasSeaAlly) {
+          relicDeq += 1.5;
+        }
+        if (nm === '无声逆模因耳塞' && known <= 0) {
+          relicDeq += 3;
+          flatSum.未来 += 12; flatSum.过往 += 12; flatSum.现实 += 12;
+          activeRelicNotes.push({ 名: nm, 效果: '隐匿补偿：战力 +3 / 全轴 +12' });
+        }
+        if (nm === '邪魔污染警示牌' && known >= 2) {
+          const kb = Math.min(25, known * 5);
+          flatSum.未来 += kb; flatSum.过往 += kb; flatSum.现实 += kb;
+          activeRelicNotes.push({ 名: nm, 效果: '警示扩散：全轴 +' + kb });
+        }
+        if (nm === '石棺恒温睡袋' && hp >= 8) {
+          flatSum.未来 += 14; flatSum.过往 += 14; flatSum.现实 += 14;
+        }
+        // 若该内置奇物不是纪元对撞型，到这里已处理完毕
+        if (!def.year) return;
+      } else {
+        // 兼容 AI 自建或旧存档的普通「三维固定」奇物
+        const ax3 = (c.三维 && typeof c.三维 === 'object' && (c.三维.未来 != null || c.三维.过往 != null || c.三维.现实 != null)) ? c.三维 : null;
+        const tag = String(c.标签 == null ? '' : c.标签).trim();
+        const tStr = String(c.类型 || '').trim();
+        if (tStr === '三维固定' || ax3 || tag === '未来' || tag === '过往' || tag === '现实') {
+          if (ax3) {
+            flatSum.未来 += Number(ax3.未来) || 0;
+            flatSum.过往 += Number(ax3.过往) || 0;
+            flatSum.现实 += Number(ax3.现实) || 0;
+          } else if (tag === '未来' || tag === '过往' || tag === '现实') {
+            flatSum[tag] += Number(c.值) || 0;
+          }
+          return;
+        }
+      }
+    });
+
+    const pctBonusAxes = {
+      未来: baseAxes.未来 * pctSum.未来,
+      过往: baseAxes.过往 * pctSum.过往,
+      现实: baseAxes.现实 * pctSum.现实,
+    };
+
+    const longAxes = {
+      未来: Math.max(0, decayedAxes.未来 + pctBonusAxes.未来 + flatSum.未来),
+      过往: Math.max(0, decayedAxes.过往 + pctBonusAxes.过往 + flatSum.过往),
+      现实: Math.max(0, decayedAxes.现实 + pctBonusAxes.现实 + flatSum.现实),
+    };
+
+    // 我方去量化合成
+    let maxQ = 0, ties = 0;
+    allRosterKeys.forEach((n) => {
+      const q = Number((roster[n] || {}).去量化) || 0;
+      if (q > maxQ) { maxQ = q; ties = 1; }
+      else if (q === maxQ && q > 0) ties++;
+    });
+    const tieBonus = ties > 1 ? 0.5 : 0;
+    const layPowPenalty = (dCtx.layerPowerPenalty || 0) * stepExp;
+    let nodeDeqBonus = 0;
+
+    // ── 第三区：节点内纪元对撞 + 节点条件修正 + 独立终乘区 ──
+    const yearDelta = { 未来: 0, 过往: 0, 现实: 0 };
+    const nodeFlat = { 未来: 0, 过往: 0, 现实: 0 };
+    const appliedNodeRelics = [];
+    let finalMulSum = 0; // M_final = clamp(1 + finalMulSum, 0.5, 1.65)
+
+    // 家电联姻套装终乘
+    const marriedSet = hasRelicInBag(cds, '滚筒洗衣机') && hasRelicInBag(cds, '大功率吹风机');
+    if (marriedSet) {
+      finalMulSum += 0.22;
+      activeRelicNotes.push({ 名: '家电联姻套装', 效果: '排期完婚：全三轴终乘 ×1.22' });
+    }
+    if (hasRelicInBag(cds, '诸王的冠冕') && hp <= 3) {
+      finalMulSum += 0.28;
+      activeRelicNotes.push({ 名: '诸王的冠冕', 效果: '濒危王权：全三轴终乘 ×1.28' });
+    }
+
+    if (inNode || o.yearOverride != null) {
+      if (hasRelicInBag(cds, '大功率吹风机') && year >= 1098) {
+        nodeFlat.过往 += 12;
+      }
+      if (hasRelicInBag(cds, '逆时序车票') && prevYear > 0 && year < prevYear) {
+        finalMulSum += 0.20;
+        nodeDeqBonus += 1.5;
+        appliedNodeRelics.push({ 名: '逆时序车票', 类型: '逆流终乘', 值: '×1.20 / 战力+1.5' });
+      }
+
+      // 遍历年份对撞型奇物（内置纪元锚点 + AI/工坊动态年份对撞）
+      Object.keys(cds).forEach((nm) => {
+        const c = cds[nm] || {};
+        const def = getRelicDef(nm);
+        let yAnchor = null, yVal = 0;
+        if (def && def.year != null) {
+          yAnchor = Number(def.year);
+          yVal = Number(def.yearVal != null ? def.yearVal : c.值) || 0;
+          if (nm === '切尔诺伯格旧校徽' && year <= 1097) nodeDeqBonus += 1;
+          if (nm === '特里蒙弧光观测镜' && year >= 1098 && year <= 1100) {
+            nodeFlat.未来 += 12; nodeFlat.过往 += 12; nodeFlat.现实 += 12;
+          }
+        } else if (!def) {
+          const tStr = String(c.类型 || '').trim();
+          const yRaw = (c.年份 != null && String(c.年份).trim() !== '') ? c.年份 : c.标签;
+          const yS = String(yRaw == null ? '' : yRaw).trim();
+          if ((tStr === '年份对撞' || (!tStr && /^-?\d+(\.\d+)?$/.test(yS))) && /^-?\d+(\.\d+)?$/.test(yS)) {
+            yAnchor = Number(yS);
+            yVal = Number(c.值) || 0;
+          }
+        }
+        if (yAnchor != null && yVal !== 0) {
+          const exactHit = (yAnchor === year);
+          const hitAxis = yAnchor < year ? '过往' : (yAnchor > year ? '未来' : '现实');
+          if (exactHit) {
+            // 正中纪元共鸣：加成 ×1.5 且免除另两轴折损
+            const boost = yVal * 1.5;
+            yearDelta[hitAxis] += boost;
+            appliedNodeRelics.push({ 名: nm, 类型: '正中纪元·' + hitAxis, 值: boost });
+          } else {
+            yearDelta[hitAxis] += yVal;
+            ['未来', '过往', '现实'].forEach((ax) => { if (ax !== hitAxis) yearDelta[ax] -= yVal / 2; });
+            appliedNodeRelics.push({ 名: nm, 类型: '时序·' + hitAxis, 值: yVal });
+          }
+        }
+      });
+    }
+
+    const finalMul = Math.max(0.5, Math.min(1.65, 1 + finalMulSum));
+    const nodeAxes = {
+      未来: Math.max(0, (longAxes.未来 + yearDelta.未来 + nodeFlat.未来) * finalMul),
+      过往: Math.max(0, (longAxes.过往 + yearDelta.过往 + nodeFlat.过往) * finalMul),
+      现实: Math.max(0, (longAxes.现实 + yearDelta.现实 + nodeFlat.现实) * finalMul),
+    };
+
+    // 强袭注入（仅交锋实算时对所选轴 +20）
+    const chosenAxis = (o.chosenAxis === '未来' || o.chosenAxis === '过往' || o.chosenAxis === '现实' || o.chosenAxis === '直战')
+      ? o.chosenAxis : '';
+    const overdrive = !!o.overdrive;
+    if (overdrive && (chosenAxis === '未来' || chosenAxis === '过往' || chosenAxis === '现实')) {
+      nodeAxes[chosenAxis] += 20;
+    }
+
+    // ── 第四区：敌方有效抗性/痴愚修正 & 三档破防裁定 ──
+    let enemyRaw = o.enemyOverride || null;
+    const enemyName = String((enemyRaw && enemyRaw.name) || ni.$当前敌方 || '');
+    if (!enemyRaw && enemyName) {
+      const card = ((v && v['敌方库']) || {})[enemyName];
+      if (card && card.量化 != null) {
+        enemyRaw = { name: enemyName, 量化: card.量化, 痴愚: card.痴愚, 污染: card.污染 || {}, rec: card };
+      } else if (nd && nd.preset) {
+        const p = nd.preset;
+        enemyRaw = { name: p.name || enemyName, 量化: p.quant, 痴愚: p.folly, 污染: { 未来: p.axes[0], 过往: p.axes[1], 现实: p.axes[2] }, rec: {} };
+      }
+    }
+
+    let enemyEff = null;
+    let battle = null;
+    if (enemyRaw) {
+      const ep0 = enemyRaw.污染 || {};
+      const effPoll = {
+        未来: Number(ep0.未来) || 0,
+        过往: Number(ep0.过往) || 0,
+        现实: Number(ep0.现实) || 0,
+      };
+      let effFolly = Number(enemyRaw.痴愚) || 0;
+      const eRec = enemyRaw.rec || (((v && v['敌方库']) || {})[enemyName]) || {};
+      const eNotes = [];
+
+      if (hasRelicInBag(cds, '滚筒洗衣机') && effFolly >= 2) {
+        nodeDeqBonus += 1;
+      }
+      if (hasRelicInBag(cds, '闭环人体工学指南') && hasTrait(enemyName, eRec, '长尾')) {
+        effPoll.现实 = Math.max(0, effPoll.现实 - 25);
+        eNotes.push('尾羽闭环：现实抗性 -25');
+      }
+      if (hasRelicInBag(cds, '深海猎人干燥剂') && hasTrait(enemyName, eRec, '深海')) {
+        effPoll.未来 = Math.max(0, effPoll.未来 - 18);
+        effPoll.过往 = Math.max(0, effPoll.过往 - 18);
+        effPoll.现实 = Math.max(0, effPoll.现实 - 18);
+        eNotes.push('陆地脱水：全抗性 -18');
+      }
+      if (hasRelicInBag(cds, '萨卡兹祖传欠条') && hasTrait(enemyName, eRec, '萨卡兹')) {
+        effPoll.过往 = Math.max(0, effPoll.过往 - 20);
+        eNotes.push('祖传呆账：过往抗性 -20');
+      }
+      if (hasRelicInBag(cds, '拉特兰甜品免罪券') && hasTrait(enemyName, eRec, '萨科塔')) {
+        effFolly = 0;
+        eNotes.push('甜品免罪：痴愚归零');
+      }
+      if (hasRelicInBag(cds, '反击阵线配给券') && year >= 1101 && effFolly > 0) {
+        effFolly = Math.max(0, effFolly - 1);
+        eNotes.push('阵线配给：痴愚 -1');
+      }
+      if (hasRelicInBag(cds, '莱茵双盲知情书')) {
+        let hiAx = '未来';
+        if (effPoll.过往 > effPoll[hiAx]) hiAx = '过往';
+        if (effPoll.现实 > effPoll[hiAx]) hiAx = '现实';
+        effPoll[hiAx] = Math.max(0, effPoll[hiAx] - 15);
+        eNotes.push('临床采样：' + hiAx + '抗性 -15');
+      }
+      if (hasRelicInBag(cds, '发情期误诊报告')) {
+        let loAx = '未来';
+        if (effPoll.过往 < effPoll[loAx]) loAx = '过往';
+        if (effPoll.现实 < effPoll[loAx]) loAx = '现实';
+        effPoll[loAx] = Math.max(0, effPoll[loAx] - 20);
+        eNotes.push('换季误诊：' + loAx + '抗性 -20');
+      }
+
+      const totalDeqPre = Math.max(0, maxQ + tieBonus + assistDeq + relicDeq + nodeDeqBonus - layPowPenalty);
+      const deltas = {
+        未来: r2(nodeAxes.未来 - effPoll.未来),
+        过往: r2(nodeAxes.过往 - effPoll.过往),
+        现实: r2(nodeAxes.现实 - effPoll.现实),
+      };
+      const winAxes = ['未来', '过往', '现实'].filter((ax) => nodeAxes[ax] >= effPoll[ax]);
+      const crushAxes = ['未来', '过往', '现实'].filter((ax) => (nodeAxes[ax] - effPoll[ax]) >= 30);
+      const need = dCtx.needAxes || 1;
+      const canBreak = winAxes.length >= need;
+
+      // 判定破防档位：0 = 未破防 | 1 = 常规破防(量化×0.5) | 2 = 超额崩坏(量化×0.25, 痴愚-1)
+      let breakTier = 0;
+      let activeAxis = '';
+      if (chosenAxis === '直战') {
+        breakTier = 0;
+      } else if (chosenAxis === '未来' || chosenAxis === '过往' || chosenAxis === '现实') {
+        activeAxis = chosenAxis;
+        const axisWon = nodeAxes[chosenAxis] >= effPoll[chosenAxis];
+        if (axisWon && (canBreak || overdrive)) {
+          const isCrush = (nodeAxes[chosenAxis] - effPoll[chosenAxis]) >= 30 || winAxes.length === 3 || overdrive;
+          breakTier = isCrush ? 2 : 1;
+        }
+      } else if (canBreak) {
+        // 默认预览最优轴
+        activeAxis = crushAxes[0] || winAxes[0] || '';
+        const isCrush = crushAxes.length > 0 || winAxes.length === 3;
+        breakTier = isCrush ? 2 : 1;
+      }
+
+      const rawEq = Number(enemyRaw.量化) || 0;
+      const effEq = breakTier === 2 ? (rawEq * 0.25) : (breakTier === 1 ? (rawEq * 0.5) : rawEq);
+      const finalFolly = breakTier === 2 ? Math.max(0, effFolly - 1) : effFolly;
+      const knDelta = dCtx.knownReverse ? -known : known;
+      const diffScore = r2((totalDeqPre + knDelta) - (effEq + finalFolly));
+      const directDiff = r2((totalDeqPre + knDelta) - (rawEq + effFolly));
+      const verdict = diffScore > 0 ? '胜' : (diffScore < 0 ? '负' : '相持·掷骰');
+
+      enemyEff = {
+        name: enemyName,
+        rawQuant: r2(rawEq),
+        effQuant: r2(effEq),
+        rawFolly: Number(enemyRaw.痴愚) || 0,
+        effFolly: finalFolly,
+        rawPoll: { 未来: Number(ep0.未来) || 0, 过往: Number(ep0.过往) || 0, 现实: Number(ep0.现实) || 0 },
+        effPoll: { 未来: r2(effPoll.未来), 过往: r2(effPoll.过往), 现实: r2(effPoll.现实) },
+        notes: eNotes,
+      };
+      battle = {
+        winAxes,
+        crushAxes,
+        deltas,
+        need,
+        advantage: canBreak,
+        breakTier,       // 0 / 1 / 2
+        activeAxis,
+        overdrive,
+        deq: r2(totalDeqPre),
+        eq: r2(effEq),
+        folly: finalFolly,
+        diff: diffScore,
+        directDiff,
+        verdict,
+        ePoll: enemyEff.effPoll,
+        knownDelta: knDelta,
+        knownReverse: !!dCtx.knownReverse,
+      };
+    }
+
+    const totalDeq = Math.max(0, maxQ + tieBonus + assistDeq + relicDeq + nodeDeqBonus - layPowPenalty);
+    const sceneEval = evaluateRelicScenes({
+      cds, roster, baseKey, assists,
+      enemyName, enemyCard: enemyRaw && enemyRaw.rec,
+      year, prevYear, hp, money, stone, known, inNode, isCombat,
+    });
+
+    return {
+      year,
+      prevYear,
+      longAxes: { 未来: r2(longAxes.未来), 过往: r2(longAxes.过往), 现实: r2(longAxes.现实) },
+      nodeAxes: { 未来: r2(nodeAxes.未来), 过往: r2(nodeAxes.过往), 现实: r2(nodeAxes.现实) },
+      deq: r2(totalDeq),
+      longDeq: r2(Math.max(0, maxQ + tieBonus + assistDeq + relicDeq - layPowPenalty)),
+      applied: appliedNodeRelics,
+      scenes: sceneEval.scenes,
+      brands: sceneEval.brands,
+      enemy: enemyEff,
+      battle,
+      breakdown: {
+        baseKey,
+        mainAxes: { 未来: r2(mainAxes.未来), 过往: r2(mainAxes.过往), 现实: r2(mainAxes.现实) },
+        assists: assistDetails,
+        assistCap: maxAssistSlots(v),
+        assistAxes: { 未来: r2(assistAxes.未来), 过往: r2(assistAxes.过往), 现实: r2(assistAxes.现实) },
+        baseAxes: { 未来: r2(baseAxes.未来), 过往: r2(baseAxes.过往), 现实: r2(baseAxes.现实) },
+        effDecay: r2(effDecay),
+        steps,
+        decayFactor: r2(decayFactor),
+        decayedAxes: { 未来: r2(decayedAxes.未来), 过往: r2(decayedAxes.过往), 现实: r2(decayedAxes.现实) },
+        pctSum: { 未来: Math.round(pctSum.未来 * 100), 过往: Math.round(pctSum.过往 * 100), 现实: Math.round(pctSum.现实 * 100) },
+        pctBonusAxes: { 未来: r2(pctBonusAxes.未来), 过往: r2(pctBonusAxes.过往), 现实: r2(pctBonusAxes.现实) },
+        flatSum: { 未来: r2(flatSum.未来), 过往: r2(flatSum.过往), 现实: r2(flatSum.现实) },
+        yearDelta: { 未来: r2(yearDelta.未来), 过往: r2(yearDelta.过往), 现实: r2(yearDelta.现实) },
+        nodeFlat: { 未来: r2(nodeFlat.未来), 过往: r2(nodeFlat.过往), 现实: r2(nodeFlat.现实) },
+        finalMul: r2(finalMul),
+        deqParts: { maxQ: r2(maxQ + tieBonus), assistDeq: r2(assistDeq), relicDeq: r2(relicDeq + nodeDeqBonus), penalty: r2(layPowPenalty) },
+        relicNotes: activeRelicNotes,
+      },
+    };
+  }
+
+  /**
+   * 智能奇物发牌器：从 RELIC_DB ∪ CUSTOM_RELIC_DB 抽取 N 件本局未持有奇物（排除 hiddenOnly）。
+   *   发牌偏好（明日方舟肉鸽构筑诱导）：
+   *     · 已持有套装半件（如《滚筒洗衣机》缺《大功率吹风机》）→ 补齐件权重 ×3.5；
+   *     · 编队含对应特质（长尾/萨科塔/深海/岁家/科研/提丰/莱伊）→ 对应流派奇物权重 ×2.4；
+   *     · 高难或首领战（tier='elite'）→ 珍奇/传世权重提升。
+   */
+  function rollRelicOffers(v, count, tier) {
+    const n = Math.max(1, Number(count) || 3);
+    const cds = (v && v['收藏品']) || {};
+    const roster = (v && v['干员编队']) || {};
+    const rKeys = Object.keys(roster);
+    const hasRosterTrait = (tr) => rKeys.some((k) => hasTrait(k, roster[k], tr));
+    const hasTyphonOrRay = rKeys.some((k) => cleanName(k) === '提丰' || cleanName(k) === '莱伊');
+    const hp = Number(((v && v['玩家资源']) || {}).核心生命 != null ? v['玩家资源'].核心生命 : 10);
+
+    const allDefs = Object.assign({}, RELIC_DB, CUSTOM_RELIC_DB);
+    const pool = [];
+    Object.keys(allDefs).forEach((nm) => {
+      const def = allDefs[nm];
+      if (!def || def.hiddenOnly) return;
+      if (hasRelicInBag(cds, nm)) return;
+      let w = def.稀有度 === '传世' ? (tier === 'elite' ? 18 : 10)
+            : (def.稀有度 === '珍奇' ? (tier === 'elite' ? 24 : 18) : 22);
+      if (def.套装 === '家电联姻') {
+        if (hasRelicInBag(cds, '滚筒洗衣机') || hasRelicInBag(cds, '大功率吹风机')) w *= 6.0;
+        if (hasTyphonOrRay) w *= 2.8;
+      }
+      if (def.套装 === '王权绝境') {
+        if (hasRelicInBag(cds, '诸王的冠冕') || hasRelicInBag(cds, '国王的新枪')) w *= 5.5;
+        if (hp <= 4) w *= 2.4;
+      }
+      if (nm === '闭环人体工学指南' && hasRosterTrait('长尾')) w *= 2.6;
+      if (nm === '拉特兰甜品免罪券' && hasRosterTrait('萨科塔')) w *= 2.5;
+      if (nm === '深海猎人干燥剂' && hasRosterTrait('深海')) w *= 2.5;
+      if (nm === '大炎岁家麻将牌' && hasRosterTrait('岁家')) w *= 2.5;
+      if (nm === '莱茵双盲知情书' && hasRosterTrait('科研')) w *= 2.2;
+      if (nm === '萨卡兹祖传欠条' && hasRosterTrait('萨卡兹')) w *= 2.2;
+      pool.push({ name: nm, def, w });
+    });
+
+    const picked = [];
+    while (picked.length < n && pool.length > 0) {
+      let sum = 0;
+      pool.forEach((p) => { sum += p.w; });
+      let r = Math.random() * sum;
+      let idx = 0;
+      for (let i = 0; i < pool.length; i++) {
+        r -= pool[i].w;
+        if (r <= 0) { idx = i; break; }
+      }
+      picked.push(pool[idx]);
+      pool.splice(idx, 1);
+    }
+    return picked;
+  }
+
+  /**
+   * 为遭遇战生成三轴具象干涉灵感锚点（结合敌方特质、弱点轴与已生效奇物），
+   * 仅作战报单次提案，帮助 AI 在【选项】中摆脱干瘪的“从某轴下手”，写出贴合人物的反差动作选项。
+   */
+  function buildTacticalProposals(enemyName, enemyEff, battle, year) {
+    const traits = getOperatorTraits(enemyName, null);
+    const hasT = (t) => traits.indexOf(t) >= 0;
+
+    const tagOf = (ax) => {
+      if (!battle) return '均势';
+      if (battle.crushAxes && battle.crushAxes.indexOf(ax) >= 0) return '超额崩坏';
+      if (battle.winAxes && battle.winAxes.indexOf(ax) >= 0) return '优势破防';
+      return '受阻';
+    };
+
+    const pastIdea = hasT('骑士')
+      ? '篡改受勋旧约，令其坚信早年曾以贴身侍奉换取骑士资格'
+      : (hasT('科研')
+        ? '覆写早年立项档案为双方私密敏感度双盲实验记录'
+        : (hasT('萨卡兹')
+          ? '植入跨越十年的雇佣契约呆账，按旧例须以身体分期抵偿'
+          : (hasT('岁家')
+            ? '篡改百年前一局未完的棋牌赌约，令其认下宽衣偿债的旧账'
+            : '在记忆中植入早年与你缔结却未履行的私密誓约')));
+    const realIdea = hasT('长尾')
+      ? '将尾巴贴身自连接与敏感带摩擦覆写为标准体态散热规程'
+      : (hasT('萨科塔')
+        ? '把光环共感律法微调为贴身接触与甜味愉悦校准流程'
+        : (hasT('深海')
+          ? '将陆地空气干燥误判为危急脱水，迫使其紧贴你的肌肤保湿'
+          : '将当下交战姿态置换为必须严肃配合的贴身检疫/装具导流规程'));
+    const futIdea = (hasT('冰原猎手') || hasT('矿区猎手'))
+      ? '锚定二人早已跨时空完婚的既成未来，倒逼其当场核对同房磨合细节'
+      : '锚定其未来必将成为你的专属伴侣，倒逼其在交锋中提前演练亲密职责';
+
+    return '三轴干涉方向参考（选项标题请结合人物自由发挥，简介须保留对应轴标记以便前端实算）：'
+      + '\n  · 过往轴〔' + tagOf('过往') + '〕：' + pastIdea
+      + '\n  · 现实轴〔' + tagOf('现实') + '〕：' + realIdea
+      + '\n  · 未来轴〔' + tagOf('未来') + '〕：' + futIdea;
+  }
+
+  /** 根据年份归属时代切片简称（用于地图确认栏「所知」观测展示） */
+  function eraLabelOfYear(y) {
+    const n = Number(y) || 1094;
+    if (n < 1086) return '旧纪元前史';
+    if (n <= 1094) return '巴别塔内战期';
+    if (n <= 1098) return '切城与动乱期';
+    if (n <= 1102) return '天幕裂变期';
+    return '反邪魔末日防线';
+  }

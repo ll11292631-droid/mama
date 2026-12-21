@@ -1,0 +1,222 @@
+// 构建器：从原版 index_new.js 基底 + _v04_core_data.js + _v04_ui_and_router.js 装配出 v0.4 单文件 index_new.js
+import fs from 'node:fs';
+import path from 'node:path';
+
+const DIR = path.join('src', 'jczl_v04');
+const BASE_COPY = path.join(DIR, '_index_v03_base.js');
+const SRC_V03 = path.join('src', 'jczl', 'index_new.js');
+const CORE_MOD = path.join(DIR, '_v04_core_data.js');
+const UI_MOD = path.join(DIR, '_v04_ui_and_router.js');
+const OUT = path.join(DIR, 'index_new.js');
+
+if (!fs.existsSync(BASE_COPY)) {
+  fs.copyFileSync(SRC_V03, BASE_COPY);
+}
+
+let src = fs.readFileSync(BASE_COPY, 'utf8').replace(/\r\n/g, '\n');
+const coreCode = fs.readFileSync(CORE_MOD, 'utf8').replace(/\r\n/g, '\n');
+const uiCode = fs.readFileSync(UI_MOD, 'utf8').replace(/\r\n/g, '\n');
+
+function repOnce(anchor, replacement, label) {
+  const a = anchor.replace(/\r\n/g, '\n');
+  const r = replacement.replace(/\r\n/g, '\n');
+  const n = src.split(a).length - 1;
+  if (n !== 1) throw new Error(`[${label}] 锚点命中次数=${n}（应为 1）：${a.slice(0, 80)}`);
+  src = src.replace(a, () => r);
+  console.log('✓ ' + label);
+}
+
+function repAllCount(anchor, replacement, expectedCount, label) {
+  const a = anchor.replace(/\r\n/g, '\n');
+  const r = replacement.replace(/\r\n/g, '\n');
+  const n = src.split(a).length - 1;
+  if (n !== expectedCount) throw new Error(`[${label}] 锚点命中次数=${n}（应为 ${expectedCount}）`);
+  src = src.split(a).join(r);
+  console.log(`✓ ${label} (×${n})`);
+}
+
+// 1. Schema 干员卡三处（干员编队 / 敌方库 / 标本库）补充 协战、特质、烙印
+repAllCount(
+  `已晋升: z.boolean().catch(false).prefault(false),`,
+  `已晋升: z.boolean().catch(false).prefault(false),
+                协战: z.boolean().catch(false).prefault(false),
+                特质: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+                烙印: z.string().catch('').prefault(''),`,
+  3,
+  '① Schema 三处干员结构追加 协战/特质/烙印'
+);
+
+// 2. Schema $切片 与 $池构成 补充
+repOnce(
+  `$隐藏关: z.string().prefault(''),             // 本节点命中的隐藏关 id（''=没命中）；离节点即清空
+          }).prefault(() => ({})),`,
+  `$隐藏关: z.string().prefault(''),             // 本节点命中的隐藏关 id（''=没命中）；离节点即清空
+            $上一节点年份: z.coerce.number().prefault(0),
+            $交锋轴: z.string().prefault(''),
+            $强袭: z.boolean().prefault(false),
+            $破防档: z.coerce.number().prefault(0),
+            $生效场效: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+            $候选奇物: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+          }).prefault(() => ({})),
+          $池构成: z.any().prefault(null),`,
+  '② Schema $切片与$池构成扩充'
+);
+
+// 3. 五大分队全员激活
+repOnce(
+  `  const SQUADS = [
+    {
+      key: '后勤分队', 名: '后勤分队', enabled: true, 图标: 'triangle',
+      标语: '补给先行', 描述: '初始源石 +2，精液 +20',
+      done: true,
+    },
+    {
+      key: '指挥分队', 名: '指挥分队', enabled: true, 图标: 'diamond',
+      标语: '以战养战', 描述: '每离开一个作战节点（作战 / 紧急作战 / 险路恶敌）：核心生命 +1',
+      done: true,
+    },
+    { key: '集群分队',  名: '集群分队',   enabled: false, 图标: 'walls',    标语: '可携带干员 +2',  描述: '可携带干员 +2，同时部署人数 +2' },
+    { key: '矛头分队',  名: '矛头分队',   enabled: false, 图标: 'crosshair', 标语: '目标生命变为 1', 描述: '目标生命变为 1，所有干员攻击力 +15%，生命 +15%' },
+    { key: '突击战术分队', 名: '突击战术分队', enabled: false, 图标: 'shards',  标语: '高级干员开局',  描述: '开局获得 1 名高级干员，并获得额外增益' },
+  ];`,
+  `  const SQUADS = [
+    {
+      key: '后勤分队', 名: '后勤分队', enabled: true, 图标: 'triangle',
+      标语: '资信复利', 描述: '初始源石 +2，精液 +25，携奇物「源石理财存折」',
+      done: true,
+    },
+    {
+      key: '指挥分队', 名: '指挥分队', enabled: true, 图标: 'diamond',
+      标语: '稳固战线', 描述: '每离开一个作战节点核心生命 +1；层间三轴衰减减缓 5%',
+      done: true,
+    },
+    {
+      key: '集群分队', 名: '集群分队', enabled: true, 图标: 'walls',
+      标语: '多席协战', 描述: '协战干员槽位 +1，初始精液 +10；节点变奏免除「所知」增长',
+      done: true,
+    },
+    {
+      key: '矛头分队', 名: '矛头分队', enabled: true, 图标: 'crosshair',
+      标语: '濒危王权', 描述: '开局核心生命锁为 2，全队去量化 +2，携奇物「诸王的冠冕」',
+      done: true,
+    },
+    {
+      key: '突击战术分队', 名: '突击战术分队', enabled: true, 图标: 'shards',
+      标语: '精锐先遣', 描述: '开局主战干员直接升为「活化」态，随机携 1 件纪元奇物',
+      done: true,
+    },
+  ];`,
+  '③ SQUADS 五大分队全员启用'
+);
+
+// 4. 在 rebuildAllDerived() 后注入 _v04_core_data.js，并在创意工坊 applyCustomPool 中合入自定义特质与奇物
+repOnce(
+  `  rebuildAllDerived();`,
+  `  rebuildAllDerived();\n\n${coreCode}`,
+  '④ 注入 v0.4 核心特质/奇物/四区算值模块'
+);
+
+repOnce(
+  `    cleanCustomArtTables();
+
+    const src = (raw && typeof raw === 'object' && Array.isArray(raw.chars)) ? raw : null;
+    let added = 0, replaced = 0;
+    const stats = { chars: 0, story: 0, added: 0, replaced: 0, art: 0, cg: 0, official: 0 };
+    if (src) {`,
+  `    cleanCustomArtTables();
+    Object.keys(CUSTOM_RELIC_DB).forEach((k) => { delete CUSTOM_RELIC_DB[k]; });
+    Object.keys(CUSTOM_OPERATOR_TRAITS).forEach((k) => { delete CUSTOM_OPERATOR_TRAITS[k]; });
+
+    if (raw && typeof raw === 'object' && Array.isArray(raw.relics)) {
+      raw.relics.forEach((r) => {
+        if (!r || r.启用 === false) return;
+        const rName = String(r.名 || r.name || '').trim();
+        if (!rName) return;
+        CUSTOM_RELIC_DB[rName] = {
+          稀有度: ['妙想', '珍奇', '传世', '异闻'].indexOf(r.稀有度) >= 0 ? r.稀有度 : '珍奇',
+          分类: String(r.分类 || '工坊奇物').trim(),
+          描述: String(r.描述 || '').trim(),
+          效果: String(r.效果 || '').trim(),
+          flat: (r.三维 && typeof r.三维 === 'object') ? { 未来: Number(r.三维.未来) || 0, 过往: Number(r.三维.过往) || 0, 现实: Number(r.三维.现实) || 0 } : undefined,
+          basePct: (r.底盘比例 && typeof r.底盘比例 === 'object') ? { 未来: (Number(r.底盘比例.未来) || 0) / 100, 过往: (Number(r.底盘比例.过往) || 0) / 100, 现实: (Number(r.底盘比例.现实) || 0) / 100 } : undefined,
+          deq: Number(r.去量化) || 0,
+          year: (r.年份 != null && String(r.年份).trim() !== '' && Number(r.年份) !== 0) ? Number(r.年份) : undefined,
+          yearVal: Number(r.对撞值) || 0,
+          场效: String(r.场效 || '').trim(),
+          触发特质: String(r.触发特质 || '').trim(),
+          烙印: String(r.烙印 || '').trim(),
+        };
+      });
+    }
+    if (raw && typeof raw === 'object' && Array.isArray(raw.chars)) {
+      raw.chars.forEach((ch) => {
+        if (!ch || ch.启用 === false) return;
+        const nm = String(ch.name || '').trim();
+        const tr = Array.isArray(ch.特质) ? ch.特质.map((x) => String(x || '').trim()).filter(Boolean) : [];
+        if (nm && tr.length) CUSTOM_OPERATOR_TRAITS[nm] = tr;
+      });
+    }
+
+    const src = (raw && typeof raw === 'object' && Array.isArray(raw.chars)) ? raw : null;
+    let added = 0, replaced = 0;
+    const stats = { chars: 0, story: 0, added: 0, replaced: 0, art: 0, cg: 0, official: 0, relics: Object.keys(CUSTOM_RELIC_DB).length };
+    if (src) {`,
+  '⑤ 创意工坊还原并合入自定义奇物与自定义干员特质'
+);
+
+repOnce(
+  `    const hasVar = !!(raw && typeof raw === 'object' && Array.isArray(raw.chars));`,
+  `    const hasVar = !!(raw && typeof raw === 'object' && (Array.isArray(raw.chars) || Array.isArray(raw.relics)));`,
+  '⑤c mergeCustomPoolsFromVars 识别 relics'
+);
+
+// 5. CORE_VARS、_resetRunScopedDraft、_persistNodeSlice 同步新隐藏字段
+repOnce(
+  `    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '' },`,
+  `    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $生效场效: [], $候选奇物: [] },
+    $池构成: null,`,
+  '⑥a CORE_VARS 扩充'
+);
+
+repOnce(
+  `      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '' };`,
+  `      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $生效场效: [], $候选奇物: [] };
+      d['$池构成'] = null;`,
+  '⑥b _resetRunScopedDraft 扩充'
+);
+
+repOnce(
+  `          S.$隐藏关 = '';   // 隐藏关标记是"本节点"的：离开即失效（随机已在进节点时用过一次）`,
+  `          S.$隐藏关 = '';   // 隐藏关标记是"本节点"的：离开即失效（随机已在进节点时用过一次）
+          S.$交锋轴 = '';
+          S.$强袭 = false;
+          S.$破防档 = 0;
+          S.$生效场效 = [];
+          S.$候选奇物 = [];`,
+  '⑥c _persistNodeSlice 离开节点复位'
+);
+
+// 6. makeEmptyOperator 携带默认 协战/特质/烙印
+repOnce(
+  `      已晋升: false,
+      // 【图鉴前瞻】背景图变体键留位（'$' 前缀 → AI 不可见）。本版只留位不分配，见 图鉴与CG_前瞻.yaml。
+      $cg: '',`,
+  `      已晋升: false,
+      协战: false,
+      特质: [],
+      烙印: '',
+      // 【图鉴前瞻】背景图变体键留位（'$' 前缀 → AI 不可见）。本版只留位不分配，见 图鉴与CG_前瞻.yaml。
+      $cg: '',`,
+  '⑦ makeEmptyOperator 新字段默认兜底'
+);
+
+// 7. 文件尾注入 UI & Router 扩展并立即安装
+const tailIdx = src.lastIndexOf('\n});');
+if (tailIdx < 0) throw new Error('找不到末尾 });');
+src = src.slice(0, tailIdx)
+  + '\n\n' + uiCode + '\n  installV04Enhancements();\n  console.info("[集成战略] v0.4 实验突破版机制与战术检视层已挂载");'
+  + src.slice(tailIdx);
+console.log('✓ ⑧ 注入 UI 浮窗与 Router v0.4 增强层');
+
+fs.writeFileSync(OUT, src, 'utf8');
+console.log(`\n构建成功：${OUT} (${fs.statSync(OUT).size} 字节)`);

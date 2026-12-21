@@ -1864,7 +1864,8 @@
           const steps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
           snap.shiftSteps = steps;
           if (!Array.isArray(snap.ciphers)) snap.ciphers = [];
-          const pendingCost = Math.abs(steps);
+          // 盲押代价规则：第一档 ±3 年免费（所知 +0），第二档 ±6 年才增加所知 +1
+          const pendingCost = Math.abs(steps) >= 2 ? 1 : 0;
           const targetNm = (snap.basePreset && snap.basePreset.name) ? snap.basePreset.name : '';
 
           const revealRisk = known >= 1;
@@ -1874,15 +1875,23 @@
 
           const disBack = (steps <= -2) ? ' disabled' : '';
           const disFwd = (steps >= 2) ? ' disabled' : '';
-          const backLbl = steps > 0 ? '◂ 回拨 -3年 (退还所知)' : '◂ 溯往 -3年 (所知+1)';
-          const fwdLbl = steps < 0 ? '▸ 回拨 +3年 (退还所知)' : '▸ 跃迁 +3年 (所知+1)';
-          const shiftNote = pendingCost > 0
-            ? '<div class="nc-era-traits" style="color:#ffd875">盲押预约：' + (steps > 0 ? '+' : '') + (steps * 3) + '年（出发结算 所知 +' + pendingCost + ' · 越界将拒改回滚并惩罚）</div>'
-            : '<div class="nc-era-tag" style="margin-top:3px">每档 3 年，限 ±2 档（±6年）；出发后按目标真实年代判定，押早越界扣生命、押晚越界扣精液</div>';
+          const backLbl = steps === 2 ? '◂ 回拨 -3年 (退还所知)'
+            : (steps === 1 ? '◂ 回拨 -3年 (归零)'
+              : (steps === -1 ? '◂ 溯往 -3年 (所知+1)'
+                : (steps <= -2 ? '◂ 溯往 -3年 (已满)' : '◂ 溯往 -3年 (免费)')));
+          const fwdLbl = steps === -2 ? '▸ 回拨 +3年 (退还所知)'
+            : (steps === -1 ? '▸ 回拨 +3年 (归零)'
+              : (steps === 1 ? '▸ 跃迁 +3年 (所知+1)'
+                : (steps >= 2 ? '▸ 跃迁 +3年 (已满)' : '▸ 跃迁 +3年 (免费)')));
+          const shiftNote = steps !== 0
+            ? '<div class="nc-era-traits" style="color:#ffd875">盲押预约：' + (steps > 0 ? '+' : '') + (steps * 3) + '年（'
+              + (pendingCost > 0 ? ('出发结算 所知 +' + pendingCost) : '免费档 · 不增所知')
+              + ' · 越界将拒改回滚并惩罚）</div>'
+            : '<div class="nc-era-tag" style="margin-top:3px">第一档 ±3年免费，第二档 ±6年所知+1；出发后按目标真实年代判定越界</div>';
 
           eraBox = '<div class="nc-era-box" id="nc-era-box">'
             + '<div class="nc-era-top">'
-            + '<span class="nc-era-yr">' + (pendingCost > 0 ? ('盲押时序 · ' + (steps > 0 ? '+' : '') + (steps * 3) + ' 年') : '纪元迷雾 · 盲押时序') + '</span>'
+            + '<span class="nc-era-yr">' + (steps !== 0 ? ('盲押时序 · ' + (steps > 0 ? '+' : '') + (steps * 3) + ' 年') : '纪元迷雾 · 盲押时序') + '</span>'
             + '<span class="nc-era-tag">' + (revealRisk ? '已探查区间特征' : '未观测') + '</span>'
             + '</div>'
             + '<div class="nc-era-axes" style="color:' + (revealRisk ? '#9fd8ff' : '#859ab8') + '">' + this._esc(riskTxt) + '</div>'
@@ -1980,14 +1989,19 @@
               this._toast('已触及单节点盲押限额（±2 档 / ±6 年）');
               return;
             }
-            const isRefund = Math.abs(nextSteps) < Math.abs(oldSteps);
+            const oldCost = Math.abs(oldSteps) >= 2 ? 1 : 0;
+            const nextCost = Math.abs(nextSteps) >= 2 ? 1 : 0;
+            const isRefund = nextCost < oldCost;
             snap.shiftSteps = nextSteps;
             el.innerHTML = this._nodeConfirmHTML(type, colIdx, nodeIdx);
             this._bindNodeConfirmEvents(el, type, colIdx, nodeIdx);
             const yrTxt = nextSteps === 0 ? '原定时序' : ((nextSteps > 0 ? '+' : '') + (nextSteps * 3) + ' 年');
+            const costMsg = nextCost > 0
+              ? ('出发结算 所知 +' + nextCost)
+              : '免费档 · 不增所知';
             this._toast(isRefund
-              ? ('已回拨至 ' + yrTxt + '，退还 1 点待结所知（出发待付：' + Math.abs(nextSteps) + '）')
-              : ('已预约盲押 ' + yrTxt + '（出发时按目标真实年代结算，所知 +' + Math.abs(nextSteps) + '）'));
+              ? ('已回拨至 ' + yrTxt + '，退还 1 点待结所知（' + costMsg + '）')
+              : ('已预约盲押 ' + yrTxt + '（出发时按目标真实年代结算，' + costMsg + '）'));
           };
         });
         el.querySelectorAll('[data-cipher]').forEach((btn) => {
@@ -2040,9 +2054,9 @@
 
         const snap = this._ensureNodePreview(type, col, seq);
         if (this._v04NodePreviews) delete this._v04NodePreviews[snap.pKey];
-        // 仅在真正出发进入节点时，一次性结算最终待生效的时序拨动所知代价（彻底杜绝确认栏来回刷所知）
+        // 仅在真正出发进入节点时结算最终代价：第一档 ±3 年免费（+0），第二档 ±6 年（所知 +1）
         const shiftSteps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
-        const shiftCost = Math.abs(shiftSteps);
+        const shiftCost = Math.abs(shiftSteps) >= 2 ? 1 : 0;
         if (shiftCost > 0) {
           writeVars(this.win, (d) => {
             const r = d['玩家资源'] = d['玩家资源'] || {};

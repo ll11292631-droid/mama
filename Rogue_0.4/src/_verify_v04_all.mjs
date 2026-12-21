@@ -52,7 +52,7 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   };
   vm.createContext(ctx);
   vm.runInContext(
-    coreSrc + '\nthis.__API__ = { RELIC_DB, CIPHER_DB, MEDAL_DB, CP_PAIRS, CUSTOM_RELIC_DB, CUSTOM_OPERATOR_TRAITS, getOperatorTraits, hasTrait, maxAssistSlots, maxCipherSlots, getActiveAssists, resolveTimeShift, eraRiskLabel, findActiveCpPairs, computeV04PoolAndBattle, rollRelicOffers, buildTacticalProposals };',
+    coreSrc + '\nthis.__API__ = { OPERATOR_TRAITS, RELIC_DB, CIPHER_DB, MEDAL_DB, CP_PAIRS, CUSTOM_RELIC_DB, CUSTOM_OPERATOR_TRAITS, getOperatorTraits, hasTrait, maxAssistSlots, maxCipherSlots, getActiveAssists, resolveTimeShift, eraRiskLabel, findActiveCpPairs, computeV04PoolAndBattle, rollRelicOffers, buildTacticalProposals };',
     ctx
   );
   const api = ctx.__API__;
@@ -61,7 +61,13 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   assert.equal(Object.keys(api.CIPHER_DB).length, 12, '一次性密文板库应为 12 块');
   assert.equal(Object.keys(api.MEDAL_DB).length, 12, '跨局蚀刻章库应为 12 枚');
   assert.equal(api.CP_PAIRS.length, 12, '轻量 CP 侧写表应为 12 组');
-  ok(`核心内容库加载完成：奇物 ${Object.keys(api.RELIC_DB).length} 件 / 密文板 ${Object.keys(api.CIPHER_DB).length} 块 / 蚀刻章 ${Object.keys(api.MEDAL_DB).length} 枚 / CP 侧写 ${api.CP_PAIRS.length} 组`);
+  // 校验内置池全员 100% 覆盖干员特质且每人 ≥ 3 个标签
+  const baseSrcForPool = fs.readFileSync(path.join(DIR, '_index_v03_base.js'), 'utf8');
+  const ignoreNames = new Set(['打开集成战略', '关闭集成战略', '内部爱', '灭世圣女-救世魔王']);
+  const poolNames = [...new Set([...baseSrcForPool.matchAll(/name:\s*'([^']+)'/g)].map((m) => m[1]))].filter((x) => x && x.length <= 12 && !ignoreNames.has(x));
+  const missingTraits = poolNames.filter((n) => !api.OPERATOR_TRAITS[n] || api.OPERATOR_TRAITS[n].length < 3);
+  assert.equal(missingTraits.length, 0, '以下干员缺少或不足 3 个特质标签：' + missingTraits.join('、'));
+  ok(`核心内容库加载完成：奇物 ${Object.keys(api.RELIC_DB).length} 件 / 密文板 ${Object.keys(api.CIPHER_DB).length} 块 / 蚀刻章 ${Object.keys(api.MEDAL_DB).length} 枚 / CP 侧写 ${api.CP_PAIRS.length} 组 / 干员特质全覆盖 ${poolNames.length}/${poolNames.length}`);
 
   // 1a. 人体工学长尾养护册（兼容旧名 闭环人体工学指南）+ 密文·闭环人体工学
   assert.equal(api.hasTrait('陈', null, '长尾'), true, '陈应具长尾特质');

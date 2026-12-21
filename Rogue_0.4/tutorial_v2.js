@@ -18760,7 +18760,7 @@ Schema = (() => {
           const snapTut = {
             pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0,
             basePreset: tp ? JSON.parse(JSON.stringify(tp)) : null,
-            year: 1098, allCarried: false, wouldBeName: '', hiddenEv: null,
+            baseYear: 1098, shiftSteps: 0, year: 1098, allCarried: false, wouldBeName: '', hiddenEv: null,
           };
           if (!this._v04NodePreviews) this._v04NodePreviews = {};
           this._v04NodePreviews[pKey] = snapTut;
@@ -18827,13 +18827,13 @@ Schema = (() => {
         const basePreset = allCarried ? null : (preset ? JSON.parse(JSON.stringify(preset)) : null);
         const year = rollPersonYear(basePreset ? basePreset.name : '');
 
-        const snap = { pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0, basePreset, year, allCarried, wouldBeName, hiddenEv };
+        const snap = { pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0, basePreset, baseYear: year, shiftSteps: 0, year, allCarried, wouldBeName, hiddenEv };
         if (!this._v04NodePreviews) this._v04NodePreviews = {};
         this._v04NodePreviews[pKey] = snap;
         return snap;
       },
 
-      /** 确认栏 HTML：整合「主战+协战速览」与「所知纪元观测 & 拨动时序（所知+1）」 */
+      /** 确认栏 HTML：整合「主战+协战速览」与「所知纪元观测 & 限次拨动时序（回拨免费退款，出发结算所知）」 */
       _nodeConfirmHTML(type, colIdx, nodeIdx) {
         const t = String(type || '');
         const combat = isCombatNodeType(t);
@@ -18857,7 +18857,14 @@ Schema = (() => {
         let eraBox = '';
         if (t !== '安全屋' && t !== '诡意行商') {
           const snap = this._ensureNodePreview(t, colIdx || 0, nodeIdx || 0);
-          const yr = snap.year;
+          const baseYr = Number(snap.baseYear != null ? snap.baseYear : snap.year) || 1094;
+          const steps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
+          const yr = Math.max(1075, Math.min(1115, baseYr + steps * 6));
+          snap.baseYear = baseYr;
+          snap.shiftSteps = steps;
+          snap.year = yr;
+          const pendingCost = Math.abs(steps);
+
           const calcPreview = computeV04PoolAndBattle(v, { yearOverride: yr });
           const axP = calcPreview.nodeAxes;
           const revealYear = known >= 1;
@@ -18874,8 +18881,13 @@ Schema = (() => {
               hitTags.push(nm + (tp || valStr ? (' (' + tp + (valStr ? (' ' + valStr) : '') + ')') : ''));
             });
           }
-          const disBack = yr <= 1075 ? ' disabled' : '';
-          const disFwd = yr >= 1115 ? ' disabled' : '';
+          const disBack = (steps <= -2 || yr <= 1075) ? ' disabled' : '';
+          const disFwd = (steps >= 2 || yr >= 1115) ? ' disabled' : '';
+          const backLbl = steps > 0 ? '◂ 回拨 -6年 (退还所知)' : '◂ 溯往 -6年 (所知+1)';
+          const fwdLbl = steps < 0 ? '▸ 回拨 +6年 (退还所知)' : '▸ 跃迁 +6年 (所知+1)';
+          const shiftNote = pendingCost > 0
+            ? '<div class="nc-era-traits" style="color:#ffd875">待生效偏移：' + (steps > 0 ? '+' : '') + (steps * 6) + '年（出发结算 所知 +' + pendingCost + ' · 限 2 档，回拨自动退还）</div>'
+            : '<div class="nc-era-tag" style="margin-top:3px">每节点限拨 ±2 档（±12年），出发时结算所知，未出发前可自由回拨退还</div>';
 
           eraBox = '<div class="nc-era-box" id="nc-era-box">'
             + '<div class="nc-era-top">'
@@ -18887,9 +18899,10 @@ Schema = (() => {
               ? '<div class="nc-era-axes">预计节点三轴：未 <b>' + this._num(axP.未来) + '</b> / 过 <b>' + this._num(axP.过往) + '</b> / 现 <b>' + this._num(axP.现实) + '</b></div>'
               : '')
             + (hitTags.length ? '<div class="nc-era-hit">✦ 纪元共鸣：' + this._esc(hitTags.slice(0, 2).join(' · ')) + '</div>' : '')
+            + shiftNote
             + '<div class="nc-shift-row">'
-            + '<button type="button" class="nc-shift-btn" data-shift="-6"' + disBack + ' title="向过去拨动该节点 6 年，代价：所知 +1">◂ 溯往 -6年 (所知+1)</button>'
-            + '<button type="button" class="nc-shift-btn" data-shift="6"' + disFwd + ' title="向未来拨动该节点 6 年，代价：所知 +1">▸ 跃迁 +6年 (所知+1)</button>'
+            + '<button type="button" class="nc-shift-btn" data-shift="-1"' + disBack + '>' + backLbl + '</button>'
+            + '<button type="button" class="nc-shift-btn" data-shift="1"' + disFwd + '>' + fwdLbl + '</button>'
             + '</div></div>';
         }
 
@@ -18906,6 +18919,18 @@ Schema = (() => {
 
       _openNodeConfirm(type, colIdx, nodeIdx) {
         this._closeNodeConfirm(true);
+        // 每次新打开确认栏先将未出发节点的待生效偏移归零（防止遗留未结账偏移）
+        try {
+          if (this._v04NodePreviews) {
+            Object.keys(this._v04NodePreviews).forEach((k) => {
+              const s = this._v04NodePreviews[k];
+              if (s && s.shiftSteps) {
+                s.shiftSteps = 0;
+                if (s.baseYear != null) s.year = s.baseYear;
+              }
+            });
+          }
+        } catch (e) {}
         const doc = this.win.document;
         const el = doc.createElement('div');
         el.id = 'node-confirm';
@@ -18925,24 +18950,28 @@ Schema = (() => {
           btn.onclick = (e) => {
             e.stopPropagation();
             if (State.busyPhase === 'generating' || State.failed) return;
-            const delta = Number(btn.getAttribute('data-shift')) || 0;
+            const stepDelta = Math.trunc(Number(btn.getAttribute('data-shift')) || 0);
+            if (!stepDelta) return;
             const snap = this._ensureNodePreview(type, colIdx, nodeIdx);
-            const oldYr = Number(snap.year) || 1094;
-            const nextYr = Math.max(1075, Math.min(1115, oldYr + delta));
-            if (nextYr === oldYr) {
-              this._toast('已触及该节点可拨动的时序边界');
+            const oldSteps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
+            const nextSteps = Math.max(-2, Math.min(2, oldSteps + stepDelta));
+            const baseYr = Number(snap.baseYear != null ? snap.baseYear : snap.year) || 1094;
+            const oldYr = Number(snap.year) || baseYr;
+            const nextYr = Math.max(1075, Math.min(1115, baseYr + nextSteps * 6));
+            if (nextSteps === oldSteps || nextYr === oldYr) {
+              this._toast('已触及该节点可拨动的时序限额（±2 档）');
               return;
             }
+            const isRefund = Math.abs(nextSteps) < Math.abs(oldSteps);
+            snap.shiftSteps = nextSteps;
             snap.year = nextYr;
-            writeVars(this.win, (d) => {
-              const res = d['玩家资源'] = (d['玩家资源'] && typeof d['玩家资源'] === 'object') ? d['玩家资源'] : {};
-              res.所知 = (Number(res.所知) || 0) + 1;
-            });
-            this._recomputeLongPool();
-            this.refreshStats();
             el.innerHTML = this._nodeConfirmHTML(type, colIdx, nodeIdx);
             this._bindNodeConfirmEvents(el, type, colIdx, nodeIdx);
-            this._toast('时序已拨至 ' + snap.year + ' 年（所知 +1）');
+            const knNow = Math.trunc(Number((readVars(this.win)['玩家资源'] || {}).所知) || 0);
+            const yrHint = knNow >= 1 ? (' ' + nextYr + ' 年') : (' ' + (nextSteps > 0 ? '+' : '') + (nextSteps * 6) + '年');
+            this._toast(isRefund
+              ? ('已回拨至' + yrHint + '，退还 1 点待结所知（出发待付：' + Math.abs(nextSteps) + '）')
+              : ('已预约拨动至' + yrHint + '（出发时结算 所知 +' + Math.abs(nextSteps) + '）'));
           };
         });
       },
@@ -18972,6 +19001,14 @@ Schema = (() => {
 
         const snap = this._ensureNodePreview(type, col, seq);
         if (this._v04NodePreviews) delete this._v04NodePreviews[snap.pKey];
+        // 仅在真正出发进入节点时，一次性结算最终待生效的时序拨动所知代价（彻底杜绝确认栏来回刷所知）
+        const shiftCost = Math.min(2, Math.abs(Math.trunc(Number(snap.shiftSteps) || 0)));
+        if (shiftCost > 0) {
+          writeVars(this.win, (d) => {
+            const r = d['玩家资源'] = d['玩家资源'] || {};
+            r.所知 = (Number(r.所知) || 0) + shiftCost;
+          });
+        }
 
         const hiddenEv = snap.hiddenEv;
         const allCarried = !!snap.allCarried;
@@ -19033,7 +19070,7 @@ Schema = (() => {
                 const op = bag[summonWho] = makeEmptyOperator('家电联姻跨时空完婚入队');
                 op.状态 = '活化';
                 op.已晋升 = true;
-                op.协战 = true;
+                op.协战 = (getActiveAssists(d).length < maxAssistSlots(d));
                 op.对玩家的态度 = '深信已与你及另一位猎手办妥婚礼，虽与对方初次见面略显生疏，仍认真履行新婚妻子职责';
                 if (sp) {
                   op.去量化 = sp.quant + 1;

@@ -158,7 +158,7 @@ card.data.character_book = convertWbToCharBook(wb);
 if (Array.isArray(card.data.alternate_greetings) && card.data.alternate_greetings[0]) {
   card.data.alternate_greetings[0] = card.data.alternate_greetings[0].replace(
     /(\$终局分支:\s*''\r?\n\s*\$隐藏关:\s*'')/,
-    `$1\n  $上一节点年份: 0\n  $交锋轴: ''\n  $强袭: false\n  $破防档: 0\n  $生效场效: []\n  $候选奇物: []\n$池构成: null`
+    `$1\n  $上一节点年份: 0\n  $交锋轴: ''\n  $强袭: false\n  $破防档: 0\n  $拨动成功: false\n  $待发战报: false\n  $已领奇物: false\n  $本场密文: []\n  $生效场效: []\n  $候选奇物: []\n$密文板:\n  持有: []\n  离场计数: 0`
   );
 }
 

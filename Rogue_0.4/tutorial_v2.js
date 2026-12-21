@@ -125,7 +125,7 @@ Schema = (() => {
                 对玩家的态度: z.string().or(z.literal('未知')).catch('未知').prefault('未知'),
                 已晋升: z.boolean().catch(false).prefault(false),
                 协战: z.boolean().catch(false).prefault(false),
-                特质: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+                特质: z.array(z.string()).prefault(() => []),
                 烙印: z.string().catch('').prefault(''),
                 // 【图鉴前瞻】她分到的 CG 键（`'<年龄档>-<序号>'`，如 '0-2'，对应 CG_CHART 的数组下标）。
                 //   $ 前缀 = AI 不可见；纯前端字段，本版只留位、不分配、不读取。
@@ -175,7 +175,7 @@ Schema = (() => {
                 对玩家的态度: z.string().or(z.literal('未知')).catch('未知').prefault('未知'),
                 已晋升: z.boolean().catch(false).prefault(false),
                 协战: z.boolean().catch(false).prefault(false),
-                特质: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+                特质: z.array(z.string()).prefault(() => []),
                 烙印: z.string().catch('').prefault(''),
                 去量化: z.coerce.number().catch(5).prefault(5),   // 我方暴力值（占位默认 5，AI 建档覆写）
                 量化: z.coerce.number().catch(5).prefault(5),     // 敌方暴力值（占位默认 5，AI 建档覆写）
@@ -226,7 +226,7 @@ Schema = (() => {
                   对玩家的态度: z.string().or(z.literal('未知')).catch('未知').prefault('未知'),
                   已晋升: z.boolean().catch(false).prefault(false),
                 协战: z.boolean().catch(false).prefault(false),
-                特质: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+                特质: z.array(z.string()).prefault(() => []),
                 烙印: z.string().catch('').prefault(''),
                   // 【图鉴前瞻】她分到的背景图变体键（同 干员编队.$cg），$ 前缀 = AI 不可见。
                   $cg: z.string().catch('').prefault(''),
@@ -348,13 +348,12 @@ Schema = (() => {
             $拨动成功: z.boolean().prefault(false),
             $待发战报: z.boolean().prefault(false),
             $已领奇物: z.boolean().prefault(false),
-            $本场密文: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
-            $生效场效: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
-            $候选奇物: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+            $本场密文: z.array(z.string()).prefault(() => []),
+            $生效场效: z.array(z.string()).prefault(() => []),
+            $候选奇物: z.array(z.string()).prefault(() => []),
           }).prefault(() => ({})),
-          $池构成: z.any().prefault(null),
           $密文板: z.object({
-            持有: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+            持有: z.array(z.string()).prefault(() => []),
             离场计数: z.coerce.number().prefault(0),
           }).prefault(() => ({ 持有: [], 离场计数: 0 })),
           // $难度：纯前端区（AI 只读参考，不得写入）。档位 0~5，逐级叠加（见 DifficultyRules）；
@@ -6345,7 +6344,6 @@ Schema = (() => {
     _探索进程: { $当前状态: 'out_of_game', $当前层数: 0, $当前位置: '未出发', $基底干员: '', $隐藏层: false, 当前时间节点: '未知', 当前互动对象: '', _晋升花费: promoteSentence(PROMOTE_COST_DEFAULT) },
     _全局资产: { 普瑞赛斯子宫液化储量: 0, 已解锁长期增益: {}, 首次通关标记: false },
     $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $本场密文: [], $生效场效: [], $候选奇物: [] },
-    $池构成: null,
     $密文板: { 持有: [], 离场计数: 0 },
     $难度: { 档位: 1, 分队: '后勤分队' },
     // 短对局开关（纯前端）：真 = 层序只走 1→3→5（跳过 2/4 层）、三轴只衰减 2 次、敌池合并、
@@ -6412,7 +6410,7 @@ Schema = (() => {
   const LEGACY_GROUP = '0000';
   const LEGACY_GROUP_NAME = '旧版遗留';
   const LEGACY_DROP = ['时间线记忆库', '_玩家资源', '_库存系统', '_战斗棋盘', '_难度', '_地图状态',
-    '局内干员库', '局内剧情日志', '节点界面', '_节点界面', '$开局基线', '$开局修正'];
+    '局内干员库', '局内剧情日志', '节点界面', '_节点界面', '$开局基线', '$开局修正', '$池构成'];
   const LEGACY_PROG_DROP = ['$开局已应用', '$开局基线', '$开局修正'];   // `_探索进程` 里的旧经济三件套
 
   /**
@@ -9906,7 +9904,6 @@ Schema = (() => {
       d['$隐藏关'] = { 海嗣: false, 月光: false, 特殊源石: false };   // 熔断/失败/通关/开新局全都过这里 → 一处复位覆盖四处
       d['行动'] = { 额外探索: false, 原定目标: '' };
       d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $本场密文: [], $生效场效: [], $候选奇物: [] };
-      d['$池构成'] = null;
       d['$密文板'] = { 持有: [], 离场计数: 0 };
       d['$地图状态'] = { 层数: 1, 每列: [], 解锁列数: 1, 当前列: 0 };
       const prog = d['_探索进程'] = (d['_探索进程'] && typeof d['_探索进程'] === 'object') ? d['_探索进程'] : {};
@@ -19398,11 +19395,11 @@ Schema = (() => {
           overdrive: !!this._v04Overdrive,
         });
 
+        this._v04LastBreakdown = calc.breakdown;
         writeVars(this.win, (d) => {
           const lp = d['_长期总池'] = d['_长期总池'] || { 污染: { 未来: 0, 过往: 0, 现实: 0 }, 去量化: 0 };
           lp.污染 = { 未来: calc.longAxes.未来, 过往: calc.longAxes.过往, 现实: calc.longAxes.现实 };
           lp.去量化 = calc.longDeq;
-          d['$池构成'] = calc.breakdown;
           const sl = d['$切片'] = (d['$切片'] && typeof d['$切片'] === 'object') ? d['$切片'] : {};
           sl.$生效场效 = calc.scenes || [];
           // 把当前场效烙印同步到在场干员/敌方卡的 `烙印` 字段供检视
@@ -19624,7 +19621,7 @@ Schema = (() => {
             const full = hasRelicInBag(cds, '移动城市违停罚单') && hasRelicInBag(cds, '人事部保密协议复印件');
             tags.push('<em class="cc-tag' + (full ? ' set-on' : '') + '">行政规训 ' + (full ? '2/2 已激活' : '1/2') + '</em>');
           }
-          const bd = v['$池构成'] || {};
+          const bd = this._v04LastBreakdown || computeV04PoolAndBattle(v, {}).breakdown || {};
           const hitNote = (bd.relicNotes || []).some((r) => r.名 === nm || (def.套装 && r.名.indexOf(def.套装) >= 0));
           if (hitNote) tags.push('<em class="cc-tag active-on">● 增益生效中</em>');
         } else if (!isMedal) {

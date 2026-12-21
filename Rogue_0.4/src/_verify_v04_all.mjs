@@ -197,6 +197,9 @@ for (const f of ['index_new.js', 'jczl_workshop.js', 'tutorial_v2.js']) {
   if (f === 'index_new.js') {
     assert.ok(!code.includes('异象·海嗣灭世'), '不应渲染隐藏世界线提醒徽标');
     assert.ok(!code.includes('◈ 锚定：海嗣灭世'), '收藏品卡片不应剧透隐藏世界线锚定标签');
+    assert.ok(!code.includes('$池构成: z.any()'), '不应再将 $池构成 注册为 z.any() 导致 MVU expected object schema 报错');
+    assert.ok(!/\$本场密文:\s*z\.any\(/.test(code) && !/\$生效场效:\s*z\.any\(/.test(code) && !/\$候选奇物:\s*z\.any\(/.test(code), '新增字符串数组字段不得使用 z.any()');
+    assert.ok(!/特质:\s*z\.any\(/.test(code) && !/持有:\s*z\.any\(/.test(code), '特质与密文持有字段不得使用 z.any()');
   }
   ok(`${f} (${code.length} 字节) 安全校验通过`);
 }

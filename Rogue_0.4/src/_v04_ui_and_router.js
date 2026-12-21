@@ -1571,11 +1571,11 @@
           overdrive: !!this._v04Overdrive,
         });
 
+        this._v04LastBreakdown = calc.breakdown;
         writeVars(this.win, (d) => {
           const lp = d['_长期总池'] = d['_长期总池'] || { 污染: { 未来: 0, 过往: 0, 现实: 0 }, 去量化: 0 };
           lp.污染 = { 未来: calc.longAxes.未来, 过往: calc.longAxes.过往, 现实: calc.longAxes.现实 };
           lp.去量化 = calc.longDeq;
-          d['$池构成'] = calc.breakdown;
           const sl = d['$切片'] = (d['$切片'] && typeof d['$切片'] === 'object') ? d['$切片'] : {};
           sl.$生效场效 = calc.scenes || [];
           // 把当前场效烙印同步到在场干员/敌方卡的 `烙印` 字段供检视
@@ -1797,7 +1797,7 @@
             const full = hasRelicInBag(cds, '移动城市违停罚单') && hasRelicInBag(cds, '人事部保密协议复印件');
             tags.push('<em class="cc-tag' + (full ? ' set-on' : '') + '">行政规训 ' + (full ? '2/2 已激活' : '1/2') + '</em>');
           }
-          const bd = v['$池构成'] || {};
+          const bd = this._v04LastBreakdown || computeV04PoolAndBattle(v, {}).breakdown || {};
           const hitNote = (bd.relicNotes || []).some((r) => r.名 === nm || (def.套装 && r.名.indexOf(def.套装) >= 0));
           if (hitNote) tags.push('<em class="cc-tag active-on">● 增益生效中</em>');
         } else if (!isMedal) {

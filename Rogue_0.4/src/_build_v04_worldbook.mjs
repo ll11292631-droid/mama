@@ -323,7 +323,7 @@ getEntry(148).content = buildCombatNodeRule('不期而遇');
   const e79 = getEntry(79);
   e79.content = String(e79.content || '').replace(
     `  $终局分支: ''\n  $隐藏关: ''`,
-    `  $终局分支: ''\n  $隐藏关: ''\n  $上一节点年份: 0\n  $交锋轴: ''\n  $强袭: false\n  $破防档: 0\n  $拨动成功: false\n  $待发战报: false\n  $已领奇物: false\n  $本场密文: []\n  $生效场效: []\n  $候选奇物: []\n$池构成: null\n$密文板:\n  持有: []\n  离场计数: 0`
+    `  $终局分支: ''\n  $隐藏关: ''\n  $上一节点年份: 0\n  $交锋轴: ''\n  $强袭: false\n  $破防档: 0\n  $拨动成功: false\n  $待发战报: false\n  $已领奇物: false\n  $本场密文: []\n  $生效场效: []\n  $候选奇物: []\n$密文板:\n  持有: []\n  离场计数: 0`
   );
 }
 

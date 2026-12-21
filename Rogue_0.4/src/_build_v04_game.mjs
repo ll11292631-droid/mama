@@ -35,18 +35,18 @@ function repAllCount(anchor, replacement, expectedCount, label) {
   console.log(`✓ ${label} (×${n})`);
 }
 
-// 1. Schema 干员卡三处（干员编队 / 敌方库 / 标本库）补充 协战、特质、烙印
+// 1. Schema 干员卡三处（干员编队 / 敌方库 / 标本库）补充 协战、特质、烙印（使用严格 z.array(z.string()) 对齐 MVU）
 repAllCount(
   `已晋升: z.boolean().catch(false).prefault(false),`,
   `已晋升: z.boolean().catch(false).prefault(false),
                 协战: z.boolean().catch(false).prefault(false),
-                特质: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+                特质: z.array(z.string()).prefault(() => []),
                 烙印: z.string().catch('').prefault(''),`,
   3,
   '① Schema 三处干员结构追加 协战/特质/烙印'
 );
 
-// 2. Schema $切片 与 $池构成 补充
+// 2. Schema $切片 与 $密文板 补充（彻底移除 z.any() 避免 MVU expected object schema but got any 报错；$池构成 改为纯内存缓存）
 repOnce(
   `$隐藏关: z.string().prefault(''),             // 本节点命中的隐藏关 id（''=没命中）；离节点即清空
           }).prefault(() => ({})),`,
@@ -58,16 +58,15 @@ repOnce(
             $拨动成功: z.boolean().prefault(false),
             $待发战报: z.boolean().prefault(false),
             $已领奇物: z.boolean().prefault(false),
-            $本场密文: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
-            $生效场效: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
-            $候选奇物: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+            $本场密文: z.array(z.string()).prefault(() => []),
+            $生效场效: z.array(z.string()).prefault(() => []),
+            $候选奇物: z.array(z.string()).prefault(() => []),
           }).prefault(() => ({})),
-          $池构成: z.any().prefault(null),
           $密文板: z.object({
-            持有: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+            持有: z.array(z.string()).prefault(() => []),
             离场计数: z.coerce.number().prefault(0),
           }).prefault(() => ({ 持有: [], 离场计数: 0 })),`,
-  '② Schema $切片与$池构成扩充'
+  '② Schema $切片与$密文板扩充（零新增 z.any()）'
 );
 
 // 3. 五大分队全员激活
@@ -178,11 +177,16 @@ repOnce(
   '⑤c mergeCustomPoolsFromVars 识别 relics'
 );
 
-// 5. CORE_VARS、_resetRunScopedDraft、_persistNodeSlice 同步新隐藏字段
+// 5. CORE_VARS、LEGACY_DROP、_resetRunScopedDraft、_persistNodeSlice 同步新隐藏字段（$池构成 加入 LEGACY_DROP 自动清洗老 v0.4 存档）
+repOnce(
+  `    '局内干员库', '局内剧情日志', '节点界面', '_节点界面', '$开局基线', '$开局修正'];`,
+  `    '局内干员库', '局内剧情日志', '节点界面', '_节点界面', '$开局基线', '$开局修正', '$池构成'];`,
+  '⑥0 LEGACY_DROP 自动清理旧版 $池构成'
+);
+
 repOnce(
   `    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '' },`,
   `    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $本场密文: [], $生效场效: [], $候选奇物: [] },
-    $池构成: null,
     $密文板: { 持有: [], 离场计数: 0 },`,
   '⑥a CORE_VARS 扩充'
 );
@@ -190,7 +194,6 @@ repOnce(
 repOnce(
   `      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '' };`,
   `      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $本场密文: [], $生效场效: [], $候选奇物: [] };
-      d['$池构成'] = null;
       d['$密文板'] = { 持有: [], 离场计数: 0 };`,
   '⑥b _resetRunScopedDraft 扩充'
 );

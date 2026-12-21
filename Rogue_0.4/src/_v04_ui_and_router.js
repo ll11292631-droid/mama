@@ -269,6 +269,40 @@
     .nc-assists { cursor: pointer; transition: border-color .15s; }
     .nc-assists:hover { border-color: rgba(255,210,92,.65); }
 
+    /* ── 3.9 战利品配发 · 奇物三选一弹窗（仅由前端分配，点击直入收藏品栏并告知 AI）── */
+    #v04-reward-ov { position: fixed; inset: 0; z-index: 540; background: rgba(5,8,14,.78); backdrop-filter: blur(7px);
+      display: flex; align-items: center; justify-content: center; padding: 14px; animation: v04FxFadeIn .16s ease-out both; }
+    #v04-reward-modal { width: min(820px, 96vw); max-height: min(86vh, 660px); display: flex; flex-direction: column;
+      background: linear-gradient(165deg, rgba(18,24,38,.98), rgba(9,13,22,.99));
+      border: 1px solid rgba(255,210,92,.58); border-top: 3px solid #ffd25c;
+      clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+      box-shadow: 0 24px 64px rgba(0,0,0,.86), 0 0 28px rgba(255,210,92,.14); color: #eef4fc; overflow: hidden; }
+    .rw-grid { flex: 1; overflow-y: auto; padding: 14px 16px; display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 720px) { .rw-grid { grid-template-columns: 1fr; } }
+    .rw-card { display: flex; flex-direction: column; gap: 7px; padding: 13px 13px 12px; border-radius: 4px;
+      background: linear-gradient(160deg, rgba(26,34,52,.96), rgba(14,19,30,.98));
+      border: 1px solid rgba(140,175,230,.34); cursor: pointer; position: relative;
+      transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease; }
+    .rw-card:hover { transform: translateY(-3px); border-color: #ffd25c;
+      box-shadow: 0 10px 26px rgba(0,0,0,.55), 0 0 16px rgba(255,210,92,.22); }
+    .rw-card.r-珍奇 { border-color: rgba(255,196,76,.55); }
+    .rw-card.r-传世 { border-color: rgba(226,120,255,.62); box-shadow: inset 0 0 22px rgba(190,90,255,.14); }
+    .rw-top { display: flex; align-items: center; gap: 9px; }
+    .rw-ico { width: 34px; height: 34px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+      font-weight: 900; color: #161106; background: linear-gradient(135deg, #ffe28a, #d89b26);
+      clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); }
+    .rw-card.r-传世 .rw-ico { background: linear-gradient(135deg, #ef9eff, #ffd25c); }
+    .rw-nm { font-size: 14.5px; font-weight: 800; color: #fff; line-height: 1.25; }
+    .rw-desc { font-size: 11.5px; color: #a9bcd6; line-height: 1.5; }
+    .rw-eff { font-size: 11.5px; color: #9ad4ff; line-height: 1.55; flex: 1;
+      background: rgba(255,255,255,.035); border-left: 2px solid rgba(154,212,255,.55); padding: 5px 8px; border-radius: 2px; }
+    .rw-pick { margin-top: 4px; padding: 6px 10px; text-align: center; font-size: 12px; font-weight: 700;
+      border-radius: 3px; background: rgba(255,204,76,.18); color: #ffd97d; border: 1px solid rgba(255,204,76,.52); }
+    .rw-card:hover .rw-pick { background: #ffd25c; color: #161004; }
+    .opt-card.v04-reward-btn { border-left: 3px solid #ffd25c !important; border-color: rgba(255,210,92,.78) !important;
+      color: #ffe08a !important; background-image: linear-gradient(105deg, rgba(66,50,18,.96), rgba(22,26,38,.98)) !important; }
+
     /* ── 4. 立绘精准命中与检视微光 ── */
     .ps-slot.on img.ps-main { pointer-events: auto; cursor: pointer;
       transition: filter .22s ease, transform .22s ease; }
@@ -463,6 +497,8 @@
     // ── 3. 覆盖与扩展 Router 核心方法 ──
     const origSetBaseOperator = Router._setBaseOperator ? Router._setBaseOperator.bind(Router) : null;
     const origRefreshStats = Router.refreshStats ? Router.refreshStats.bind(Router) : null;
+    const origEnsureLeaveCard = Router._ensureLeaveCard ? Router._ensureLeaveCard.bind(Router) : null;
+    const origUpdateNodeLeaveGate = Router._updateNodeLeaveGate ? Router._updateNodeLeaveGate.bind(Router) : null;
 
     Object.assign(Router, {
       _v04ChosenAxis: '',
@@ -471,6 +507,242 @@
       _v04NodePreviews: {}, // key -> { preset, year, allCarried, wouldBeName, hiddenEv }
       _v04ManualUnassigned: new Set(), // 玩家主动撤下的协战键，自动补位时予以尊重
       _v04RosterChangedInNode: false,  // 战斗中途调配过主战/协战 → 下轮强制附带最新实算覆盖旧报
+      _v04PendingRelicNote: '',        // 玩家在战利品三选一中选完奇物后，待附带告知 AI 的说明
+      _v04RewardShownKey: '',          // 本节点是否已自动弹出过一次奇物三选一
+
+      /** 覆写进节点数值叠加浮窗：若 message_id:-1 尚未同步 $切片 则直接回退 State.currentNodeData，彻底根治「敌方档案缺失」误报 */
+      _showNodeStackOverlay() {
+        if (State.loadingActive) { State.pendingStack = true; return; }
+        try {
+          const v = readVars(this.win);
+          const ni = v['$切片'] || {};
+          const ndVar = (ni.$nodeData && typeof ni.$nodeData === 'object') ? ni.$nodeData : null;
+          const ndMem = (State.currentNodeData && typeof State.currentNodeData === 'object') ? State.currentNodeData : null;
+          const nd = (ndVar && (ndVar.preset || ndVar.type)) ? ndVar : (ndMem || {});
+          const type = nd.type || State.nodeType || '';
+          const combat = COMBAT_NODE_TYPES.indexOf(type) >= 0;
+
+          const enemyName = String(ni.$当前敌方 || (nd.encounter && nd.encounter.name) || (nd.preset && nd.preset.name) || '');
+          let enemy = null;
+          const card = enemyName ? (v['敌方库'] || {})[enemyName] : null;
+          const fallbackPreset = nd.preset || (ndMem && ndMem.preset) || null;
+          if (card && card.量化 != null) {
+            enemy = { name: enemyName, 量化: card.量化, 痴愚: card.痴愚, 污染: card.污染 || {}, fromCard: true, rec: card };
+          } else if (fallbackPreset) {
+            const p = fallbackPreset;
+            enemy = { name: p.name || enemyName, 量化: p.quant, 痴愚: p.folly, 污染: { 未来: p.axes[0], 过往: p.axes[1], 现实: p.axes[2] }, fromCard: false, rec: {} };
+          }
+
+          const calc = computeV04PoolAndBattle(v, {
+            yearOverride: Number(ni.$当前时间点) || undefined,
+            enemyOverride: enemy || undefined,
+          });
+          const year = calc.year;
+          const t = calc.nodeAxes;
+          const applied = calc.applied || [];
+          const doc = this.win.document;
+          const chronUp = doc.getElementById('chron-overlay');
+          if (chronUp) chronUp.remove();
+          const old = doc.getElementById('stack-overlay');
+          if (old) old.remove();
+          const el = doc.createElement('div');
+          el.id = 'stack-overlay';
+          el.className = 'stack-overlay';
+          let i = 0;
+          const rowDelay = () => (0.28 + i * 0.18).toFixed(2);
+          const rowsHtml = [];
+          rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">节点年份：<b>' + year + '</b></div>'); i++;
+          if (applied.length) {
+            applied.slice(0, 4).forEach((a) => {
+              const nm = a.名 || a.name || '';
+              const tp = a.类型 || a.axis || '';
+              const rawVal = a.值 != null ? a.值 : a.delta;
+              const valStr = rawVal != null && rawVal !== '' ? (' <b>' + this._esc(typeof rawVal === 'number' ? ((rawVal >= 0 ? '+' : '') + this._num(rawVal)) : String(rawVal)) + '</b>') : '';
+              rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">' + this._esc(tp) + ' · ' + this._esc(nm) + valStr + '</div>'); i++;
+            });
+          } else {
+            rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">本节点无额外纪元叠加</div>'); i++;
+          }
+          rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">我方三轴：未来 <b>' + this._num(t.未来) + '</b> / 过往 <b>' + this._num(t.过往) + '</b> / 现实 <b>' + this._num(t.现实) + '</b>　去量化 <b>' + this._num(calc.deq) + '</b></div>'); i++;
+          if (combat && calc.enemy && calc.battle) {
+            const ce = calc.enemy;
+            const bt = calc.battle;
+            rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">敌方「' + this._esc(ce.name || enemyName) + '」：量化 <b>' + this._num(ce.rawQuant) + '</b> · 痴愚 <b>' + this._num(ce.effFolly) + '</b> · 抗性 <b>' + this._num(ce.effPoll.未来) + '</b>/<b>' + this._num(ce.effPoll.过往) + '</b>/<b>' + this._num(ce.effPoll.现实) + '</b></div>'); i++;
+            const adv = (bt.crushAxes && bt.crushAxes.length) ? ('超额 ' + bt.crushAxes.join('/')) : ((bt.winAxes && bt.winAxes.length) ? ('破防 ' + bt.winAxes.join('/')) : '无优势轴');
+            rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">' + this._esc(adv) + '　判定：<b>' + this._esc(bt.verdict) + '</b>（战报将于首次行动时下发）</div>'); i++;
+          }
+          el.innerHTML = '<div class="stack-box">'
+            + '<div class="stack-title stack-row" style="animation-delay:.06s">进入「' + this._esc(type || '节点') + '」</div>'
+            + (combat && !enemy && !nd.已通关 ? '<div class="stack-row" style="animation-delay:.2s;color:#ffb4a0">敌方档案缺失</div>' : '')
+            + (nd.已通关 ? '<div class="stack-row" style="animation-delay:.2s">本节点已通关　<b>无遭遇目标</b></div>' : '')
+            + rowsHtml.join('')
+            + '</div>';
+          doc.body.appendChild(el);
+          setTimeout(() => { const n = doc.getElementById('stack-overlay'); if (n) n.classList.add('hide'); }, 3600);
+          setTimeout(() => { const n = doc.getElementById('stack-overlay'); if (n) n.remove(); }, 4300);
+        } catch (e) {}
+      },
+
+      /** 当前节点是否有待领取的战利品奇物（仅作战类胜后配发） */
+      _hasUnclaimedCombatReward() {
+        try {
+          if (State.currentStatus !== 'event_node' || this._replayOn()) return false;
+          if (!this._nodeCanLeave()) return false;
+          const v = readVars(this.win);
+          const sl = v['$切片'] || {};
+          if (sl.$已领奇物 === true) return false;
+          const nd = (sl.$nodeData && typeof sl.$nodeData === 'object') ? sl.$nodeData : (State.currentNodeData || {});
+          const type = String(nd.type || State.nodeType || '');
+          if (COMBAT_NODE_TYPES.indexOf(type) < 0 || nd.已通关) return false;
+          return Array.isArray(sl.$候选奇物) && sl.$候选奇物.length > 0;
+        } catch (e) { return false; }
+      },
+
+      /** 打开「战利品配发 · 奇物三选一」弹窗（前端直接落账，并队列告知 AI 所获奇物与效果） */
+      _openRelicRewardModal(fromLeaveAttempt) {
+        try {
+          const doc = this.win && this.win.document;
+          if (!doc || !doc.body) return;
+          const old = doc.getElementById('v04-reward-ov');
+          if (old) old.remove();
+          const v = readVars(this.win);
+          const sl = v['$切片'] || {};
+          const offers = (Array.isArray(sl.$候选奇物) ? sl.$候选奇物 : []).slice(0, 3);
+          if (!offers.length) {
+            if (fromLeaveAttempt) this._leaveNode();
+            return;
+          }
+          const cds = v['收藏品'] || {};
+          const cardsHTML = offers.map((nm) => {
+            const def = getRelicDef(nm) || { 稀有度: '妙想', 描述: '', 效果: '' };
+            const rCls = 'r-' + (def.稀有度 || '妙想');
+            let setHint = '';
+            if (def.套装 === '家电联姻') {
+              const other = nm === '滚筒洗衣机' ? '大功率吹风机' : '滚筒洗衣机';
+              setHint = hasRelicInBag(cds, other) ? '<span class="v04-badge gold">★ 立即凑齐 家电联姻 2/2</span>' : '<span class="v04-badge">套装 家电联姻 1/2</span>';
+            } else if (def.套装 === '王权绝境') {
+              const other = nm === '诸王的冠冕' ? '国王的新枪' : '诸王的冠冕';
+              setHint = hasRelicInBag(cds, other) ? '<span class="v04-badge gold">★ 立即凑齐 王权绝境 2/2</span>' : '<span class="v04-badge">套装 王权绝境 1/2</span>';
+            } else if (def.套装 === '行政规训') {
+              const other = nm === '移动城市违停罚单' ? '人事部保密协议复印件' : '移动城市违停罚单';
+              setHint = hasRelicInBag(cds, other) ? '<span class="v04-badge gold">★ 立即凑齐 行政规训 2/2</span>' : '<span class="v04-badge">套装 行政规训 1/2</span>';
+            }
+            return '<div class="rw-card ' + rCls + '" data-rw-nm="' + this._esc(nm) + '">'
+              + '<div class="rw-top"><span class="rw-ico">◆</span><div>'
+              + '<div class="rw-nm">' + this._esc(nm) + '</div>'
+              + '<div style="margin-top:2px;display:flex;gap:4px;flex-wrap:wrap">'
+              + '<span class="v04-badge">' + this._esc(def.稀有度 || '妙想') + '</span>' + setHint
+              + '</div></div></div>'
+              + (def.描述 ? '<div class="rw-desc">' + this._esc(def.描述) + '</div>' : '')
+              + '<div class="rw-eff">' + this._esc(def.效果 || '无额外规则词条') + '</div>'
+              + '<div class="rw-pick">点击领取</div>'
+              + '</div>';
+          }).join('');
+
+          const ov = doc.createElement('div');
+          ov.id = 'v04-reward-ov';
+          ov.innerHTML = '<div id="v04-reward-modal">'
+            + '<div class="dp-head"><div class="dp-head-t">◆ 战利品配发 <small>请从以下 3 件收藏品中选择 1 件入库（由系统直接分配，无需 AI 写入）</small></div>'
+            + '<button type="button" class="v04-pop-close" id="rw-x" style="font-size:18px">✕</button></div>'
+            + '<div class="rw-grid ds-scroll">' + cardsHTML + '</div>'
+            + '<div class="dp-foot">'
+            + '<span>领取后将在你下次发言或离开节点时自动同步告知 AI 所获物品与效果。</span>'
+            + '<button type="button" class="mini-btn gray" id="rw-skip">' + (fromLeaveAttempt ? '放弃领取并离开' : '稍后再领') + '</button>'
+            + '</div></div>';
+          doc.body.appendChild(ov);
+
+          const closeOv = () => { if (ov.parentNode) ov.remove(); };
+          const xBtn = ov.querySelector('#rw-x');
+          const sBtn = ov.querySelector('#rw-skip');
+          if (xBtn) xBtn.onclick = closeOv;
+          if (sBtn) sBtn.onclick = () => {
+            closeOv();
+            if (fromLeaveAttempt) {
+              writeVars(this.win, (d) => { if (d['$切片']) d['$切片'].$已领奇物 = true; });
+              this._leaveNode();
+            } else {
+              this._ensureLeaveCard();
+            }
+          };
+          ov.querySelectorAll('[data-rw-nm]').forEach((card) => {
+            card.onclick = () => {
+              const nm = card.getAttribute('data-rw-nm');
+              closeOv();
+              this._claimRelicReward(nm);
+              if (fromLeaveAttempt) this._leaveNode();
+            };
+          });
+        } catch (e) {}
+      },
+
+      /** 领取战利品奇物：前端直接写变量 + 标记已领 + 生成通顺中文通知待发给 AI */
+      _claimRelicReward(nm) {
+        if (!nm) return;
+        const def = getRelicDef(nm) || { 描述: '', 效果: '' };
+        const layer = Math.max(1, Number((readVars(this.win)['_探索进程'] || {}).$当前层数) || State.currentLayer || 1);
+        writeVars(this.win, (d) => {
+          const cds = d['收藏品'] = (d['收藏品'] && typeof d['收藏品'] === 'object') ? d['收藏品'] : {};
+          const ld = d['$收藏品获得层'] = (d['$收藏品获得层'] && typeof d['$收藏品获得层'] === 'object') ? d['$收藏品获得层'] : {};
+          const entry = { 描述: def.描述 || '', 类型: def.year ? '年份对撞' : '三维固定' };
+          if (def.year) { entry.年份 = def.year; entry.值 = def.yearVal; }
+          else if (def.flat) { entry.三维 = { 未来: def.flat.未来 || 0, 过往: def.flat.过往 || 0, 现实: def.flat.现实 || 0 }; }
+          cds[nm] = entry;
+          if (ld[nm] == null) ld[nm] = layer;
+          const sl = d['$切片'] = d['$切片'] || {};
+          sl.$已领奇物 = true;
+        });
+        this._v04PendingRelicNote = '战利品配发完成：你刚刚选择了收藏品「' + nm + '」（'
+          + (def.描述 ? (def.描述 + '；') : '')
+          + '效果：' + (def.效果 || '无额外词条') + '）。'
+          + '该收藏品已由系统直接存入你的收藏品栏并生效，无需再向收藏品变量中重复写入。';
+        this._recomputeLongPool();
+        this._syncHiddenFlags();
+        this.refreshStats();
+        this._ensureLeaveCard();
+        this._toast('已获得收藏品「' + nm + '」！（下次发言或离开节点将自动告知 AI）');
+      },
+
+      /** 扩展离开卡挂载：若战斗已胜利且奇物尚未领取，自动补一张「◆ 领取战利品奇物」按钮并首次自动弹出三选一 */
+      _ensureLeaveCard() {
+        if (origEnsureLeaveCard) origEnsureLeaveCard();
+        try {
+          const doc = this.win && this.win.document;
+          const rail = doc && doc.getElementById('option-rail');
+          const oldBtn = doc && doc.querySelector('[data-reward-card]');
+          if (!this._hasUnclaimedCombatReward()) {
+            if (oldBtn) oldBtn.remove();
+            return;
+          }
+          if (rail && !oldBtn) {
+            const b = doc.createElement('button');
+            b.className = 'opt-card v04-reward-btn';
+            b.setAttribute('data-reward-card', '1');
+            b.title = '从本战配发的 3 件收藏品中选择 1 件';
+            b.innerHTML = '◆ 领取战利品奇物（3选1）';
+            b.onclick = (e) => { e.stopPropagation(); this._openRelicRewardModal(false); };
+            const leaveBtn = rail.querySelector('[data-leave-card]');
+            if (leaveBtn) rail.insertBefore(b, leaveBtn);
+            else rail.appendChild(b);
+          }
+        } catch (e) {}
+      },
+
+      _updateNodeLeaveGate() {
+        if (origUpdateNodeLeaveGate) origUpdateNodeLeaveGate();
+        try {
+          if (this._hasUnclaimedCombatReward()) {
+            const v = readVars(this.win);
+            const nd = ((v['$切片'] || {}).$nodeData) || State.currentNodeData || {};
+            const rKey = String(nd.节点编号 || '') + '|' + String(nd.type || '');
+            if (rKey && this._v04RewardShownKey !== rKey) {
+              this._v04RewardShownKey = rKey;
+              setTimeout(() => {
+                if (this._hasUnclaimedCombatReward()) this._openRelicRewardModal(false);
+              }, 350);
+            }
+          }
+        } catch (e) {}
+      },
 
       /** 实时同步底部输入区高度到 CSS 变量 --dock-h，彻底消除聊天框与输入框之间的缝隙 */
       _syncBottomDock() {
@@ -2231,16 +2503,19 @@
         State.currentNodeData = node;
         State.nodeType = type;
         State.gameOpened = true;
+        this._v04RewardShownKey = '';
+        this._v04PendingRelicNote = '';
         try { State.entryRoster = JSON.parse(JSON.stringify(v['干员编队'] || {})); } catch (e) { State.entryRoster = null; }
 
         const rosterKeys = Object.keys(v['干员编队'] || {});
         const 终局分支 = (type === '险路恶敌' && layer === 5) ? (this._hiddenGateMet() ? 'hidden' : 'finish') : '';
         const knownEntry = Number((v.玩家资源 || {}).所知) || 0;
         const softEntry = knownEntry < 0;
+        const needDeferredReport = !!(COMBAT_NODE_TYPES.indexOf(type) >= 0 && preset && !allCarried && !hiddenEv);
 
-        // 为本节点预抽候选奇物（供战斗结算 / 行商货架 / 安全屋补给使用，保证出现真机制反差奇物）
+        // 为本节点预抽候选奇物（战斗节点改为胜后由前端「奇物三选一」分配，不再在进门战报里塞候选 JSON）
         const offerTier = (type === '险路恶敌' || type === '紧急作战' || type === '诡意行商') ? 'elite' : 'normal';
-        const relicOffers = rollRelicOffers(v, type === '诡意行商' ? 3 : 3, offerTier);
+        const relicOffers = rollRelicOffers(v, 3, offerTier);
 
         this._persistNodeSlice({
           active: true, status: 'event_node', nodeData: node, year, 敌方: encounter ? encounter.name : '',
@@ -2252,6 +2527,8 @@
           const sl = d['$切片'] = d['$切片'] || {};
           sl.$上一节点年份 = prevYear;
           sl.$拨动成功 = shiftSucceeded;
+          sl.$待发战报 = needDeferredReport;
+          sl.$已领奇物 = false;
           sl.$本场密文 = plantedCiphers;
           sl.$候选奇物 = relicOffers.map((r) => r.name);
           const a = d['行动'] = d['行动'] || {};
@@ -2276,40 +2553,16 @@
         const pendingNote = State.pendingLeaveNote || '';
         State.pendingLeaveNote = '';
         const entryName = cleanName(base) || '（孤身）';
-        const assistTxt = assists.length ? ('（随行协战：' + assists.map((k) => '<' + cleanName(k) + '>').join('、') + '）') : '';
+        const assistTxt = assists.length ? ('，随行协战的干员有' + assists.map((k) => '<' + cleanName(k) + '>').join('、')) : '';
 
+        // 第一段（进节点开场）：只交代清晰的初印象、时序事件与敌方建档数值；
+        // 完整战报延迟到进节点后的第一次玩家输入时随消息自动附加（无论玩家点什么或说什么），收藏品改为胜后由游戏前端三选一配发。
         const presetTxt = preset
-          ? '\n（预设面板：量化 ' + preset.quant + ' 痴愚 ' + preset.folly + ' 污染 未来 ' + preset.axes[0] + '/过往 ' + preset.axes[1] + '/现实 ' + preset.axes[2]
-            + '。写入「敌方库」档案并照此填数值。收服后转换：污染三轴按 100 取补数写入我方污染、量化→去量化、痴愚→丢弃。）'
+          ? '\n敌方预设档案：量化战力 ' + preset.quant + '、痴愚 ' + preset.folly + '，三维抗性为 未来 ' + preset.axes[0] + '、过往 ' + preset.axes[1] + '、现实 ' + preset.axes[2] + '。请先为<' + preset.name + '>在「敌方库」中建档并照此填入数值。'
           : '';
-
-        let guideTxt = '';
-        if (['作战', '紧急作战', '险路恶敌'].indexOf(type) >= 0 && preset && calcNow.battle) {
-          const a2 = calcNow.nodeAxes;
-          const ce = calcNow.enemy;
-          const bt2 = calcNow.battle;
-          const known2 = Number((vv.玩家资源 || {}).所知) || 0;
-          const softNow = known2 < 0;
-          const orient = softNow
-            ? '软性（和平线）→ 讲解 / 计划 / 说服 / 涩涩攻略 / 睡服'
-            : (bt2.verdict === '胜' ? '胜→交锋破防后收服' : (bt2.verdict === '负' ? '劣势→宜周旋或借强袭注入破防' : '相持→见机博弈'));
-          const offerLines = relicOffers.map((r) => {
-            const d0 = r.def;
-            const writeHint = d0.year
-              ? ('类型:"年份对撞", 年份:' + d0.year + ', 值:' + d0.yearVal)
-              : ('类型:"三维固定"' + (d0.flat ? (', 三维:{未来:' + (d0.flat.未来 || 0) + ',过往:' + (d0.flat.过往 || 0) + ',现实:' + (d0.flat.现实 || 0) + '}') : ''));
-            return '  · 「' + r.name + '」（' + d0.描述 + '｜落账参数：' + writeHint + '）';
-          }).join('\n');
-
-          guideTxt = '\n【对局导向】我方本节点三轴 未来' + a2.未来 + '/过往' + a2.过往 + '/现实' + a2.现实 + '，去量化 ' + calcNow.deq
-            + '；敌方<' + preset.name + '>有效抗性 ' + ce.effPoll.未来 + '/' + ce.effPoll.过往 + '/' + ce.effPoll.现实
-            + '、量化 ' + ce.rawQuant + '、有效痴愚 ' + ce.effFolly + '。'
-            + '\n' + (softNow ? '【软性参考战报】' : '') + this._battleVerdictText(bt2, calcNow.deq, enemyInit, known2)
-            + (softNow ? this._softReportNote() : '')
-            + '\n' + buildTacticalProposals(preset.name, ce, bt2, year)
-            + (relicOffers.length ? ('\n【本战结算候选收藏品】（进入结算阶段提供互斥收藏品选项时，优先从以下奇物中原名提供）：\n' + offerLines) : '')
-            + '\n导向：' + orient + '。';
-        }
+        const openingHint = needDeferredReport
+          ? '\n（本段先聚焦初见氛围、场景事件与对方反应；详细的交锋战报将在玩家下次行动时一并下发，战后收藏品也由游戏界面单独配发，无需在回复中提供收藏品选项。）'
+          : '';
 
         let shopOffersTxt = '';
         if (type === '诡意行商' && relicOffers.length) {
@@ -2341,14 +2594,14 @@
 
         const report = type === '诡意行商'
           ? (pendingNote ? pendingNote + '\n' : '') + this._sys('你进入了<普瑞赛斯>的诡意行商节点（' + nodeId + '）。' + shopOffersTxt + noviceTxt + startFixTxt + tail)
-          : (pendingNote ? pendingNote + '\n' : '') + this._sys('你携带着' + (base ? ('<' + entryName + '>') : '（孤身）') + assistTxt + '，进入「' + type + '」（' + nodeId + '）。'
+          : (pendingNote ? pendingNote + '\n' : '') + this._sys('你携带着' + (base ? ('<' + entryName + '>') : '（孤身）') + assistTxt + '，进入了「' + type + '」节点（' + nodeId + '）。'
             + (encounter ? '\n此间遭遇了 ' + year + ' 年的<' + encounter.name + '>。' : '')
             + timeShiftNote
             + cipherRefundNote
             + safehouseAutoHealNote
             + marriageSummonNote
             + shopOffersTxt
-            + (allCarried ? clearedTxt : (hiddenEv ? '' : (noTargetTxt + presetTxt + guideTxt)))
+            + (allCarried ? clearedTxt : (hiddenEv ? '' : (noTargetTxt + presetTxt + openingHint)))
             + noviceTxt
             + startFixTxt
             + tail);
@@ -2379,9 +2632,20 @@
 
         const nd = State.currentNodeData;
         if (State.failed) { State.leavingNode = false; return; }
+        // 若战斗已胜利但尚未领取战利品奇物，先弹出三选一面板（内含放弃并离开按钮，绝不卡死）
+        if (this._hasUnclaimedCombatReward()) {
+          State.leavingNode = false;
+          this._openRelicRewardModal(true);
+          return;
+        }
         const typeLabel = (nd && nd.type) || State.nodeType || '此节点';
         const vBefore = readVars(this.win);
         const leavingYear = Number((vBefore['$切片'] || {}).$当前时间点) || 0;
+        // 如果玩家领完奇物没再发言就直接点离开，把奇物说明并入 pendingLeaveNote 告知 AI
+        if (this._v04PendingRelicNote) {
+          State.pendingLeaveNote = (State.pendingLeaveNote ? State.pendingLeaveNote + '\n' : '') + this._sys(this._v04PendingRelicNote);
+          this._v04PendingRelicNote = '';
+        }
 
         let out = this._resolveClear();
         if (out.kind === 'advance') {
@@ -2557,10 +2821,31 @@
           const nodeType = String((nd && nd.type) || State.nodeType || '');
           const isUnexpectedTrigger = BATTLE_KEYWORD_RE.test(raw) && this._nodeHasTarget() && this._isUnexpectedNode() && !this._nodeExploreExhausted();
 
+          // 第三段补充：如果玩家刚从前端三选一领取了战利品收藏品，在本次消息中用通顺中文告知 AI
+          if (this._v04PendingRelicNote) {
+            raw += '\n' + this._sys(this._v04PendingRelicNote);
+            this._v04PendingRelicNote = '';
+          }
+
           if (isUnexpectedTrigger) {
             const rep = this._computeBattleReport();
             if (rep) raw += '\n' + this._sys(rep);
-          } else if (State.currentStatus === 'event_node' && !this._nodeCanLeave() && COMBAT_NODE_TYPES.indexOf(nodeType) >= 0 && ni.$当前敌方) {
+          } else if (State.currentStatus === 'event_node' && !this._nodeCanLeave() && COMBAT_NODE_TYPES.indexOf(nodeType) >= 0 && (ni.$当前敌方 || (State.currentNodeData && State.currentNodeData.preset))) {
+            // 第二段：进节点后的第一次用户输入，无论玩家输入或点击了什么，都必定随消息附加一份语句通顺的完整战报！
+            const reportBlocks = [];
+            if (ni.$待发战报 === true) {
+              const liveV = readVars(this.win);
+              const liveCalc = computeV04PoolAndBattle(liveV, {});
+              const liveEnemyName = String(ni.$当前敌方 || (State.currentNodeData && State.currentNodeData.preset && State.currentNodeData.preset.name) || '');
+              const knownNow = Number((liveV.玩家资源 || {}).所知) || 0;
+              const fullReport = buildReadableBattleReport(liveEnemyName, liveCalc, nodeType, knownNow);
+              if (fullReport) reportBlocks.push(fullReport);
+              if (knownNow < 0 && this._softReportNote) reportBlocks.push(this._softReportNote().trim());
+              writeVars(this.win, (d) => {
+                if (d['$切片']) d['$切片'].$待发战报 = false;
+              });
+            }
+
             // 识别玩家本轮交锋动作的干涉轴：选项明确标记优先 → 底部手动自由锁轴其次 → 宽泛语义兜底
             let ax = '';
             if (/过往轴|篡改历史|过往|往事|旧账|早年|履历|记忆/.test(raw)) ax = '过往';
@@ -2572,7 +2857,6 @@
             const moneyNow = Number((v['玩家资源'] || {}).精液) || 0;
             const wantOd = !!(this._v04Overdrive && moneyNow >= 10);
             if (wantOd && !ax) {
-              // 玩家点亮了强袭却直接打字且未锁轴 → 自动取当前我方压制差值最高的一轴执行，绝不让强袭落空
               const preC = computeV04PoolAndBattle(v, {});
               const ds = (preC.battle && preC.battle.deltas) || { 过往: 0, 现实: 0, 未来: 0 };
               ax = ['过往', '现实', '未来'].reduce((best, k) => ((ds[k] || 0) > (ds[best] || 0) ? k : best), '现实');
@@ -2600,22 +2884,27 @@
                 });
                 if (bt.breakTier === 2) this._grantMedal('超额崩坏大师');
                 const tierDesc = bt.breakTier === 2
-                  ? '【超额崩坏】深层常识重构生效（敌方有效量化压制至 ' + bt.eq + '，有效痴愚削至 ' + bt.folly + '）'
+                  ? '触发了超额崩坏，深层常识重构已经生效，敌方的有效量化战力被压制到 ' + bt.eq + '，有效痴愚削减为 ' + bt.folly + '。'
                   : (bt.breakTier === 1
-                    ? '【常规破防】常识篡改生效（敌方有效量化减半至 ' + bt.eq + '）'
-                    : '【未击穿防线】敌方抵御了该轴常识篡改，保持原战力对抗');
+                    ? '触发了常规破防，植入的常识已经动摇了她的防线，敌方的有效量化战力减半至 ' + bt.eq + '。'
+                    : '未能击穿她的抗性防线，敌方识破并抵御了这次干涉，仍保持原有的战力进行对抗。');
                 const rosterNote = rosterDirty
-                  ? '（玩家已临阵调整出战阵容：当前主战<' + cleanName((vAfter['_探索进程'] || {}).$基底干员 || '') + '>'
-                    + (getActiveAssists(vAfter).length ? ('，协战：' + getActiveAssists(vAfter).map((k) => '<' + cleanName(k) + '>').join('、')) : '')
-                    + '，本条实算直接覆盖进门旧战报！）'
+                  ? '另外，玩家刚才临阵调整了出战阵容，当前主战干员为<' + cleanName((vAfter['_探索进程'] || {}).$基底干员 || '') + '>'
+                    + (getActiveAssists(vAfter).length ? ('，随行协战为' + getActiveAssists(vAfter).map((k) => '<' + cleanName(k) + '>').join('、')) : '')
+                    + '，请以这次最新的实算结果为准。'
                   : '';
-                const modeTxt = ax === '直战' ? '〔正面直战〕' : (ax ? ('〔' + ax + '轴〕干涉') : '〔阵容实时重算〕');
-                const clashSys = '【交锋实算】' + rosterNote + '玩家本轮采用' + modeTxt
-                  + (useOd ? '（已消耗 10 精液发动强袭注入，前端已扣费，严禁重复扣减精液）' : '')
-                  + ' → ' + tierDesc + '；当前最新战力裁定：' + bt.verdict + '（差值 ' + bt.diff + '）。请以此最新实算为准，紧扣玩家意图展开本幕交锋。';
-                raw += '\n' + this._sys(clashSys);
+                const modeTxt = ax === '直战' ? '正面直接交锋' : (ax ? ('从' + ax + '轴发起干涉') : '按当前阵容重新结算');
+                const clashSys = '【本次行动实算】玩家本轮选择' + modeTxt
+                  + (useOd ? '，并消耗了 10 精液发动强袭注入（前端已自动扣费，请勿重复扣除精液）' : '')
+                  + '。结算结果：' + tierDesc + '当前最新战力判定为「' + bt.verdict + '」（双方战力差值 ' + bt.diff + '）。'
+                  + rosterNote + '请紧扣玩家本轮的具体行动与这一最新结果自然推进剧情。';
+                reportBlocks.push(clashSys);
               }
               this.refreshStats();
+            }
+
+            if (reportBlocks.length) {
+              raw += '\n' + this._sys(reportBlocks.join('\n\n'));
             }
           }
 

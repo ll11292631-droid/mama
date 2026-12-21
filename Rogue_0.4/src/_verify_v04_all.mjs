@@ -52,7 +52,7 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   };
   vm.createContext(ctx);
   vm.runInContext(
-    coreSrc + '\nthis.__API__ = { OPERATOR_TRAITS, RELIC_DB, CIPHER_DB, MEDAL_DB, CP_PAIRS, CUSTOM_RELIC_DB, CUSTOM_OPERATOR_TRAITS, getOperatorTraits, hasTrait, maxAssistSlots, maxCipherSlots, getActiveAssists, resolveTimeShift, eraRiskLabel, findActiveCpPairs, computeV04PoolAndBattle, rollRelicOffers, buildTacticalProposals };',
+    coreSrc + '\nthis.__API__ = { OPERATOR_TRAITS, RELIC_DB, CIPHER_DB, MEDAL_DB, CP_PAIRS, CUSTOM_RELIC_DB, CUSTOM_OPERATOR_TRAITS, getOperatorTraits, hasTrait, maxAssistSlots, maxCipherSlots, getActiveAssists, resolveTimeShift, eraRiskLabel, findActiveCpPairs, computeV04PoolAndBattle, rollRelicOffers, buildTacticalProposals, buildReadableBattleReport };',
     ctx
   );
   const api = ctx.__API__;
@@ -179,12 +179,14 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   assert.ok(rOc.scenes.some((s) => s.includes('测试场效正文')), '自定义奇物应命中自定义特质并激活场效');
   ok('创意工坊自定义奇物 + 自定义特质联动验证通过');
 
-  // 1f. 发牌器排除 hiddenOnly
+  // 1f. 发牌器排除 hiddenOnly & 通顺中文战报生成
   for (let i = 0; i < 20; i++) {
     const offers = api.rollRelicOffers(baseState, 3, 'elite');
     assert.ok(offers.every((o) => !o.def.hiddenOnly), '常规发牌器绝不发 hiddenOnly 信物');
   }
-  ok('智能奇物发牌器排除 hiddenOnly 隐藏信物验证通过');
+  const readable = api.buildReadableBattleReport('陈', rTail, '作战', 2);
+  assert.ok(readable.includes('【本场战报】') && readable.includes('我方当前面板') && readable.includes('综合判定'), '应生成语句通顺的完整中文战报');
+  ok('智能奇物发牌器排除 hiddenOnly 与通顺中文战报生成验证通过');
 }
 
 console.log('\n=== [2/5] 三套 JS 脚本安全校验（无裸 </script>） ===');

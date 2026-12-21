@@ -56,6 +56,8 @@ repOnce(
             $强袭: z.boolean().prefault(false),
             $破防档: z.coerce.number().prefault(0),
             $拨动成功: z.boolean().prefault(false),
+            $待发战报: z.boolean().prefault(false),
+            $已领奇物: z.boolean().prefault(false),
             $本场密文: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
             $生效场效: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
             $候选奇物: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
@@ -179,7 +181,7 @@ repOnce(
 // 5. CORE_VARS、_resetRunScopedDraft、_persistNodeSlice 同步新隐藏字段
 repOnce(
   `    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '' },`,
-  `    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $本场密文: [], $生效场效: [], $候选奇物: [] },
+  `    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $本场密文: [], $生效场效: [], $候选奇物: [] },
     $池构成: null,
     $密文板: { 持有: [], 离场计数: 0 },`,
   '⑥a CORE_VARS 扩充'
@@ -187,7 +189,7 @@ repOnce(
 
 repOnce(
   `      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '' };`,
-  `      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $本场密文: [], $生效场效: [], $候选奇物: [] };
+  `      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $本场密文: [], $生效场效: [], $候选奇物: [] };
       d['$池构成'] = null;
       d['$密文板'] = { 持有: [], 离场计数: 0 };`,
   '⑥b _resetRunScopedDraft 扩充'
@@ -200,6 +202,8 @@ repOnce(
           S.$强袭 = false;
           S.$破防档 = 0;
           S.$拨动成功 = false;
+          S.$待发战报 = false;
+          S.$已领奇物 = false;
           S.$本场密文 = [];
           S.$生效场效 = [];
           S.$候选奇物 = [];`,
@@ -218,6 +222,58 @@ repOnce(
       // 【图鉴前瞻】背景图变体键留位（'$' 前缀 → AI 不可见）。本版只留位不分配，见 图鉴与CG_前瞻.yaml。
       $cg: '',`,
   '⑦ makeEmptyOperator 新字段默认兜底'
+);
+
+// 6d. Engine._sendAsUser 在 createChatMessages 后同步防丢 $切片（根治首战新楼层尚未继承 $切片 导致的浮窗敌方档案缺失与 EJS 漏读）
+repOnce(
+  `      // 触发回复前持久化（战斗/按钮行动都会先落盘）
+      Router._persistGameState(win);
+      // 乐观回显：让这条"进节点/战报 user 消息"立即出现在聊天气泡，不用等 createChatMessages 或 AI 回复。
+      // 显示文本剥离 eventp/隐藏标签；若剥空则给 ◇ 占位。
+      try {
+        const show = Router._stripEventp(Router._stripHiddenTags(combined));
+        Router.appendChat('user', _userName || '你', (show && show.trim()) ? show.trim() : '◇', null);
+        try { Router.renderLastUserBubble(show); } catch (e3) {}
+      } catch (e) {}
+      try {
+        if (win.createChatMessages) {
+          await win.createChatMessages([{ role: 'user', name: getUserName(), message: combined }]);
+        } else if (win.triggerSlash) {
+          await win.triggerSlash(\`/send \${combined}\`).catch(() => {});
+        }`,
+  `      // 触发回复前持久化（战斗/按钮行动都会先落盘）
+      Router._persistGameState(win);
+      // 保留一份发送前的 $切片 快照：createChatMessages 会追加新楼层，若新楼层 stat_data 尚未继承 $切片，立刻补回
+      let _sliceSnapBeforeSend = null;
+      try {
+        const _slNow = (readVars(win) || {})['$切片'];
+        if (_slNow && typeof _slNow === 'object' && _slNow.$active) {
+          _sliceSnapBeforeSend = JSON.parse(JSON.stringify(_slNow));
+        }
+      } catch (e) {}
+      // 乐观回显：让这条"进节点/战报 user 消息"立即出现在聊天气泡，不用等 createChatMessages 或 AI 回复。
+      // 显示文本剥离 eventp/隐藏标签；若剥空则给 ◇ 占位。
+      try {
+        const show = Router._stripEventp(Router._stripHiddenTags(combined));
+        Router.appendChat('user', _userName || '你', (show && show.trim()) ? show.trim() : '◇', null);
+        try { Router.renderLastUserBubble(show); } catch (e3) {}
+      } catch (e) {}
+      try {
+        if (win.createChatMessages) {
+          await win.createChatMessages([{ role: 'user', name: getUserName(), message: combined }]);
+        } else if (win.triggerSlash) {
+          await win.triggerSlash(\`/send \${combined}\`).catch(() => {});
+        }
+        // 同步防丢：$切片 若在新建 user 楼层上丢失（常见于开局首战），立刻写回最新消息供 EJS 与浮窗读取
+        if (_sliceSnapBeforeSend && win.updateVariablesWith) {
+          try {
+            const _after = (readVars(win) || {})['$切片'];
+            if (!_after || !_after.$active || (_sliceSnapBeforeSend.$nodeData && !_after.$nodeData)) {
+              writeVars(win, (d) => { d['$切片'] = _sliceSnapBeforeSend; });
+            }
+          } catch (e) {}
+        }`,
+  '⑥d Engine._sendAsUser $切片 跨楼层防丢同步'
 );
 
 // 7. 文件尾注入 UI & Router 扩展并立即安装

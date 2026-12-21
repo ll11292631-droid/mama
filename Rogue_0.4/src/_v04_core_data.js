@@ -1492,6 +1492,81 @@
       + '\n  · 未来轴〔' + tagOf('未来') + '〕：' + futIdea;
   }
 
+  /**
+   * 为战斗节点生成语句通顺、语义清晰、AI 无需自行破译简写或猜测含义的完整中文战报。
+   * 在进入节点后的首次玩家输入时附加发送，覆盖任意自由发挥或选项操作。
+   */
+  function buildReadableBattleReport(enemyName, calc, nodeType, known) {
+    if (!calc || !calc.enemy || !calc.battle) return '';
+    const a2 = calc.nodeAxes || { 未来: 0, 过往: 0, 现实: 0 };
+    const ce = calc.enemy;
+    const bt = calc.battle;
+    const soft = Number(known) < 0;
+    const sac = nodeType === '险路恶敌'
+      ? (Number((typeof State !== 'undefined' && State.currentLayer) || 1) >= (typeof HIDDEN_LAYER !== 'undefined' ? HIDDEN_LAYER : 6) ? 30 : 3)
+      : (nodeType === '紧急作战' ? 2 : 1);
+
+    const modNotes = [];
+    ['未来', '过往', '现实'].forEach((ax) => {
+      if (ce.effPoll[ax] !== ce.rawPoll[ax]) {
+        modNotes.push(ax + '抗性由原本的 ' + ce.rawPoll[ax] + ' 调整为 ' + ce.effPoll[ax]);
+      }
+    });
+    if (ce.effFolly !== ce.rawFolly) {
+      modNotes.push('痴愚由原本的 ' + ce.rawFolly + ' 调整为 ' + ce.effFolly);
+    }
+    const modSentence = modNotes.length
+      ? '（受已生效的收藏品或密文影响，敌方的' + modNotes.join('，') + '。）'
+      : '';
+
+    const axisStatusLines = ['过往', '现实', '未来'].map((ax) => {
+      const myVal = Number(a2[ax]) || 0;
+      const eVal = Number(ce.effPoll[ax]) || 0;
+      const diff = Math.round((myVal - eVal) * 100) / 100;
+      if (bt.crushAxes && bt.crushAxes.indexOf(ax) >= 0) {
+        return ax + '轴我方占优（高出 ' + diff + ' 点，若从该轴切入可触发超额崩坏）';
+      }
+      if (bt.winAxes && bt.winAxes.indexOf(ax) >= 0) {
+        return ax + '轴我方占优（高出 ' + diff + ' 点，若从该轴切入可常规破防）';
+      }
+      return ax + '轴我方落后（还差 ' + Math.abs(diff) + ' 点，硬碰该轴难以击穿防线）';
+    });
+
+    const dDirect = Number(bt.directDiff != null ? bt.directDiff : bt.diff) || 0;
+    let verdictSentence = '';
+    if (bt.advantage && dDirect > 0) {
+      verdictSentence = '综合判定：我方处于明显优势。无论是顺着优势轴削弱她的认知与常识（'
+        + (bt.breakTier === 2 ? '可达成超额崩坏，令她彻底难以维持原有防线' : '可达成常规破防，令敌方战力减半')
+        + '），还是直接正面交锋，最终都能顺利取胜并收服<' + enemyName + '>。';
+    } else if (bt.advantage && bt.diff > 0) {
+      verdictSentence = '综合判定：直接硬拼正面战力会落败，但只要先顺着优势轴削弱她（'
+        + (bt.breakTier === 2 ? '达成超额崩坏' : '达成常规破防')
+        + '），就能顺利逆转取胜并收服<' + enemyName + '>。';
+    } else if (bt.advantage && bt.diff === 0) {
+      verdictSentence = '综合判定：顺着优势轴削弱她之后，双方战力基本持平，可以按势均力敌的胶着博弈来推进。';
+    } else if (bt.advantage) {
+      verdictSentence = '综合判定：虽然我方可以顺着优势轴削弱她，但常规削弱后正面战力依然处于下风；除非玩家借助强袭注入或特殊手段翻盘，否则将承受战败代价并扣除 ' + sac + ' 点核心生命。';
+    } else if (dDirect > 0) {
+      verdictSentence = '综合判定：目前三个轴向都难以直接击穿她的抗性，不过我方纯战力足以正面压制并取胜，直接交锋后即可收服<' + enemyName + '>。';
+    } else if (dDirect === 0) {
+      verdictSentence = '综合判定：我方三个轴向均无法击穿她的抗性，正面战力也与她持平，属于势均力敌的硬仗。';
+    } else {
+      verdictSentence = '综合判定：目前三个轴向均未击穿她的抗性，正面战力也落后于她。如果没能借助强袭注入或其他手段逆转，本次交锋将以己方受挫收场，并扣除 ' + sac + ' 点核心生命（核心生命归零则本局失败）；即便如此，目标依然会被强行收服。';
+    }
+
+    const headTitle = soft ? '【本场参考战报（当前处于和平线，所知小于 0）】' : '【本场战报】';
+    const lines = [
+      headTitle,
+      '我方当前面板：未来 ' + a2.未来 + '、过往 ' + a2.过往 + '、现实 ' + a2.现实 + '，有效去量化战力为 ' + calc.deq + '。',
+      '敌方<' + enemyName + '>当前面板：未来抗性 ' + ce.effPoll.未来 + '、过往抗性 ' + ce.effPoll.过往 + '、现实抗性 ' + ce.effPoll.现实 + '，基础量化战力为 ' + ce.rawQuant + '，有效痴愚为 ' + ce.effFolly + '。' + modSentence,
+      '三轴压制情况：' + axisStatusLines.join('；') + '。',
+      verdictSentence,
+      '说明：战败时将扣除 ' + sac + ' 点核心生命（按「' + nodeType + '」节点计算）。如果玩家后续采取了非常规做法、强袭注入或临阵调整阵容，请以之后下发的最新实算为准。',
+      buildTacticalProposals(enemyName, ce, bt, calc.year),
+    ];
+    return lines.join('\n');
+  }
+
   /** 根据年份归属时代切片简称（用于地图确认栏「所知」观测展示） */
   function eraLabelOfYear(y) {
     const n = Number(y) || 1094;

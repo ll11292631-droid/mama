@@ -124,14 +124,16 @@ _%>
 (function () {
   var scenes = getvar('stat_data.$切片.$生效场效', { defaults: [] });
   if (!Array.isArray(scenes) || !scenes.length) return;
-  var clean = scenes.map(function (s) { return String(s || '').trim(); }).filter(Boolean).slice(0, 4);
+  var clean = scenes.map(function (s) { return String(s || '').trim(); }).filter(Boolean).slice(0, 5);
   if (!clean.length) return;
   var out = [
-    '<当前生效奇物法则>',
-    '下列由已持有奇物激活的常识反差法则在本场景中自然生效：',
+    '<当前生效场效与密文>',
+    '下列法则在本场景中生效：',
     clean.map(function (s) { return '- ' + s; }).join('\\n'),
-    '演绎准则：将上述法则表现为角色深信不疑的日常常识与自然习惯，突出人物原本的严肃/骄傲/职业性格与荒诞规程的反差感；严禁在正文或台词中提及收藏品名称、属性数值或游戏机制，也不要写成千篇一律的全员发情套话。',
-    '</当前生效奇物法则>'
+    '演绎准则：',
+    '1. 标记【场效·】或【密文·】的条目是本场生效的反差常识：将它们表现为角色深信不疑的日常习惯或职业规程，突出人物原本的严肃/骄傲性格与荒诞处境的反差；严禁在正文或台词中提及收藏品/密文名称、属性数值或游戏机制，拒绝千篇一律的全员发情套话。',
+    '2. 标记【可选侧写·切忌硬凑】的条目仅作轻量旧识氛围提示：若剧情顺理成章，可用一两处眼神、口癖或默契轻描淡写带过；若当下情境不搭，直接忽略即可，绝不生硬硬凑。',
+    '</当前生效场效与密文>'
   ].join('\\n');
   print(out);
 })();
@@ -320,7 +322,7 @@ getEntry(148).content = buildCombatNodeRule('不期而遇');
   const e79 = getEntry(79);
   e79.content = String(e79.content || '').replace(
     `  $终局分支: ''\n  $隐藏关: ''`,
-    `  $终局分支: ''\n  $隐藏关: ''\n  $上一节点年份: 0\n  $交锋轴: ''\n  $强袭: false\n  $破防档: 0\n  $生效场效: []\n  $候选奇物: []\n$池构成: null`
+    `  $终局分支: ''\n  $隐藏关: ''\n  $上一节点年份: 0\n  $交锋轴: ''\n  $强袭: false\n  $破防档: 0\n  $拨动成功: false\n  $本场密文: []\n  $生效场效: []\n  $候选奇物: []\n$池构成: null\n$密文板:\n  持有: []\n  离场计数: 0`
   );
 }
 

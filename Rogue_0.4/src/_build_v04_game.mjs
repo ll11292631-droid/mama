@@ -55,10 +55,16 @@ repOnce(
             $交锋轴: z.string().prefault(''),
             $强袭: z.boolean().prefault(false),
             $破防档: z.coerce.number().prefault(0),
+            $拨动成功: z.boolean().prefault(false),
+            $本场密文: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
             $生效场效: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
             $候选奇物: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
           }).prefault(() => ({})),
-          $池构成: z.any().prefault(null),`,
+          $池构成: z.any().prefault(null),
+          $密文板: z.object({
+            持有: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+            离场计数: z.coerce.number().prefault(0),
+          }).prefault(() => ({ 持有: [], 离场计数: 0 })),`,
   '② Schema $切片与$池构成扩充'
 );
 
@@ -173,15 +179,17 @@ repOnce(
 // 5. CORE_VARS、_resetRunScopedDraft、_persistNodeSlice 同步新隐藏字段
 repOnce(
   `    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '' },`,
-  `    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $生效场效: [], $候选奇物: [] },
-    $池构成: null,`,
+  `    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $本场密文: [], $生效场效: [], $候选奇物: [] },
+    $池构成: null,
+    $密文板: { 持有: [], 离场计数: 0 },`,
   '⑥a CORE_VARS 扩充'
 );
 
 repOnce(
   `      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '' };`,
-  `      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $生效场效: [], $候选奇物: [] };
-      d['$池构成'] = null;`,
+  `      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $本场密文: [], $生效场效: [], $候选奇物: [] };
+      d['$池构成'] = null;
+      d['$密文板'] = { 持有: [], 离场计数: 0 };`,
   '⑥b _resetRunScopedDraft 扩充'
 );
 
@@ -191,6 +199,8 @@ repOnce(
           S.$交锋轴 = '';
           S.$强袭 = false;
           S.$破防档 = 0;
+          S.$拨动成功 = false;
+          S.$本场密文 = [];
           S.$生效场效 = [];
           S.$候选奇物 = [];`,
   '⑥c _persistNodeSlice 离开节点复位'

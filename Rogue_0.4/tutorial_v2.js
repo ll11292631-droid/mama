@@ -345,10 +345,16 @@ Schema = (() => {
             $交锋轴: z.string().prefault(''),
             $强袭: z.boolean().prefault(false),
             $破防档: z.coerce.number().prefault(0),
+            $拨动成功: z.boolean().prefault(false),
+            $本场密文: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
             $生效场效: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
             $候选奇物: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
           }).prefault(() => ({})),
           $池构成: z.any().prefault(null),
+          $密文板: z.object({
+            持有: z.any().transform((v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])).prefault(() => []),
+            离场计数: z.coerce.number().prefault(0),
+          }).prefault(() => ({ 持有: [], 离场计数: 0 })),
           // $难度：纯前端区（AI 只读参考，不得写入）。档位 0~5，逐级叠加（见 DifficultyRules）；
           // 分队：'后勤分队'=已实现；其它分队占位（仅在选牌界面显示"敬请期待"，不写入变量）。
           $难度: z.object({ 档位: z.coerce.number().catch(1).prefault(1), 分队: z.string().catch('后勤分队').prefault('后勤分队') }).catch({}).prefault(() => ({})),
@@ -3718,9 +3724,9 @@ Schema = (() => {
       效果: '未来 +14；节点年份 ≥ 1098 时过往 +12。【家电联姻 2 件套】全轴终乘 ×1.22，提丰与莱伊跨时空互召完婚并自动协战。',
       flat: { 未来: 14, 过往: 0, 现实: 0 },
     },
-    '闭环人体工学指南': {
+    '人体工学长尾养护册': {
       稀有度: '传世', 分类: '体征规程',
-      描述: '印满解剖示意线的折页手册，第三章专门图示了“闲置尾部的标准收纳位置”。',
+      描述: '罗德岛后勤部编印的尾巴护理手册，附赠一把防静电鬃毛梳。',
       效果: '我方每名出战[长尾]干员使现实底盘 +16%；敌方若具[长尾]，其现实抗性 -25。',
     },
     '金酒之杯': {
@@ -3844,6 +3850,39 @@ Schema = (() => {
       效果: '【纪元对撞 · 1103年】基础对撞值 26；节点年份 ≥ 1101 时敌方痴愚 -1。',
       year: 1103, yearVal: 26,
     },
+    '公招保底凭证': {
+      稀有度: '妙想', 分类: '职场规训',
+      描述: '一张被划掉高资词条的褪色公开招募票据，背面印着“保底总比空车强”。',
+      效果: '敌方基础量化 ≥ 7 时，其基础量化 -1；每次作战收服有更高概率额外获赠 1 块密文板。',
+    },
+    '凯尔希的千字医嘱': {
+      稀有度: '珍奇', 分类: '阵营规程',
+      描述: '密密麻麻写满七页正反面的手写病历，哪怕看上一眼都会让人怀疑自己得了哲学病。',
+      效果: '全三轴固定 +10；面对[科研]或[深海]敌方时其有效痴愚 -1。',
+      flat: { 未来: 10, 过往: 10, 现实: 10 },
+    },
+    '谢拉格暖炉炭盆': {
+      稀有度: '珍奇', 分类: '阵营规程',
+      描述: '烧着喀兰松木炭的雕花铜盆，连雪山骑士都会忍不住卸甲烘手。',
+      效果: '编队含[冰原猎手]或[骑士]时全三轴底盘 +10%；节点年份 < 1097 时去量化 +1.5。',
+    },
+    '罗德岛工牌挂绳': {
+      稀有度: '妙想', 分类: '密文协同',
+      描述: '印着访客与干员通用条码的尼龙挂带，身上别着的密文板越多，在走廊里越畅通无阻。',
+      效果: '每持有 1 块密文板，全三轴固定 +4（上限 +20）；每离开 2 个节点自动补给 1 块随机密文板。',
+    },
+    '移动城市违停罚单': {
+      稀有度: '珍奇', 套装: '行政规训', 分类: '职场规训',
+      描述: '盖着龙门与哥伦比亚联合交通章的黄色罚单，罚金一栏诡异地留着空白。',
+      效果: '过往 +14；成功拨动节点时间且未溢出时，本场去量化 +1.5。【行政规训 2 件套】单场密文槽 +1，消耗密文回复 4 精液。',
+      flat: { 未来: 0, 过往: 14, 现实: 0 },
+    },
+    '人事部保密协议复印件': {
+      稀有度: '传世', 套装: '行政规训', 分类: '职场规训',
+      描述: '页脚用极小号字印着“签署后一切非标准身体接触均受保密条款豁免”。',
+      效果: '现实初始底盘 +14%。【行政规训 2 件套】单场密文槽 +1（上限 3），每消耗 1 块密文板回复 4 精液。',
+      basePct: { 未来: 0, 过往: 0, 现实: 0.14 },
+    },
     // ── 三大隐藏世界线信物（保留原固定 Boss / 第六层钥匙职能，升级真机制词条）──
     '大群交触手': {
       稀有度: '异闻', 分类: '隐秘信物', hiddenOnly: true,
@@ -3875,7 +3914,224 @@ Schema = (() => {
 
   function hasRelicInBag(cds, targetName) {
     if (!cds || typeof cds !== 'object') return false;
+    if (targetName === '人体工学长尾养护册') return hasNamed(cds, '人体工学长尾养护册') || hasNamed(cds, '闭环人体工学指南');
     return hasNamed(cds, targetName);
+  }
+
+  /**
+   * 一次性「密文板」库（12 块高反差离谱词条）：
+   *   专门承载极具画面感与荒诞反差、但不宜每场复读的奇思妙想；
+   *   玩家在地图确认栏进节点前按需贴入（默认上限 2 块，行政规训 2 件套 +1），进场生效一场即消耗。
+   */
+  const CIPHER_DB = {
+    '密文·闭环人体工学': {
+      稀有度: '传世', 标签: '体征反差', 烙印: '尾羽闭环',
+      简述: '本场[长尾]角色自然将长尾从双腿间绕前塞入自身私处保持“内循环闭合”并视作日常坐姿；若敌方具[长尾]其现实抗性 -25，否则现实 +14。',
+      场效: '【密文·尾羽闭环规程】本场长尾角色严格遵循人体工学常识，将自己的长尾从双腿之间绕至身前、尾尖严丝合缝地塞入自身私处保持“内循环闭合”；本人对此神色坦然、习以为常，仅在迈步发力或交锋牵扯尾根时才会因内部摩擦而呼吸微乱。',
+      trait: '长尾', enemyRealShred: 25, fallbackFlat: { 未来: 0, 过往: 0, 现实: 14 },
+    },
+    '密文·低电量强制续航': {
+      稀有度: '珍奇', 标签: '职场荒诞', 烙印: '电量3%',
+      简述: '本场目标深信自己电量只剩 3%，必须紧贴你的身体汲取“无线生物电”防死机；未来 +16。',
+      场效: '【密文·低电量防关机】本场对手深信自己体内电量只剩最后 3%，嘴上极其严肃地向你实时汇报剩余电量百分比，身体却死死贴着你汲取“无线生物电”，生怕一松手就原地黑屏关机。',
+      flat: { 未来: 16, 过往: 0, 现实: 0 },
+    },
+    '密文·职场敬语体征播报': {
+      稀有度: '妙想', 标签: '礼仪反差', 烙印: '敬语播报',
+      简述: '本场目标受礼仪协议约束，每次身体被触碰或动摇都必须用端庄职场敬语实时汇报；现实 +15。',
+      场效: '【密文·敬语体征播报】本场对手受强迫性商务礼仪规范制约，无论处境多尴尬，每次敏感部位被触碰或呼吸紊乱时，都必须用极其端庄得体的职场敬语向你客观汇报此刻的体感与湿润度变化。',
+      flat: { 未来: 0, 过往: 0, 现实: 15 },
+    },
+    '密文·错位赞美耳光律': {
+      稀有度: '珍奇', 标签: '认知对调', 烙印: '嘉奖错位',
+      简述: '本场目标深信拍打臀部与揉捏敏感处是最高军事嘉奖礼仪，你越放肆她越感动回礼；过往 +15。',
+      场效: '【密文·嘉奖礼仪置换】本场对手的社交常识发生对调，将拍打臀部、搂腰揉捏等越界触碰视作泰拉最高规格的军事嘉奖与致敬礼节；你越肆无忌惮，她越觉得备受赏识并一本正经地配合回礼。',
+      flat: { 未来: 0, 过往: 15, 现实: 0 },
+    },
+    '密文·重量级1号弹射体': {
+      稀有度: '珍奇', 标签: '物理反差', 烙印: '重量级1',
+      简述: '本场目标物理重量被改写得极轻，一碰就会失衡跌进你怀里；去量化 +1.5。',
+      场效: '【密文·轻量失衡】本场对手的物理重量变得异乎寻常地轻飘，稍一借力拉扯就会双脚离地直接跌进你怀里或被单手托起摆弄；她一边涨红脸严肃分析今天的风速问题，一边完全稳不住重心。',
+      deq: 1.5,
+    },
+    '密文·公开处刑绩效考评': {
+      稀有度: '妙想', 标签: '职场荒诞', 烙印: '绩效考核',
+      简述: '本场目标将交锋视作决定年终奖的现场实操考核，胜后额外 +8 精液；过往 +14。',
+      场效: '【密文·年终绩效实操】本场对手将整场交锋视作关系转正与年终奖的实操测评，哪怕衣衫凌乱也会紧盯着你的神色认真追问“请问刚才的配合度能打几分、是否需要再演示一遍”。',
+      flat: { 未来: 0, 过往: 14, 现实: 0 }, winMoney: 8,
+    },
+    '密文·冷热感官反转': {
+      稀有度: '妙想', 标签: '感官反差', 烙印: '温觉倒置',
+      简述: '本场目标皮肤温觉倒置，越滚烫贴身越觉得清凉解暑，主动解衣凑近纳凉；现实 +16。',
+      场效: '【密文·温觉清凉倒置】本场对手的皮肤冷热感知完全反转——你的体温越炙热、贴合越紧密，她越觉得像吹到冰凉山风般舒适解暑，嘴上嫌闷热一边自然地解开外衣往你怀里贴着纳凉。',
+      flat: { 未来: 0, 过往: 0, 现实: 16 },
+    },
+    '密文·双人上下铺归属争端': {
+      稀有度: '珍奇', 标签: '生活修罗场', 烙印: '争抢床位',
+      简述: '本场在场角色会极其认真地争论“今晚回舰谁睡上铺、谁挨着你睡”；全三轴 +10。',
+      场效: '【密文·宿舍床位之争】本场在场角色（含敌我双方）突然高度在意起“今晚回罗德岛宿舍谁睡靠墙、谁挨着你睡”的排班归属，连战术交锋都变成了暗中较劲抢占床位优先权的生活修罗场。',
+      flat: { 未来: 10, 过往: 10, 现实: 10 },
+    },
+    '密文·被划掉的资深标签': {
+      稀有度: '传世', 标签: '社区玩梗', 烙印: '资深被划',
+      简述: '本场敌方深信自己原本是顶级六星只因公招资深词条被划才降薪打工；敌量化 -1、全抗 -10。',
+      场效: '【密文·公招怨念】本场对手深信自己本是顶薪王牌干员，全因人事部在公招时手滑划掉了她的“资深干员”标签才沦落至此；交锋时满腹社畜怨念，一边吐槽待遇不公一边防线漏洞百出。',
+      enemyQuantDelta: -1, enemyAllShred: 10,
+    },
+    '密文·逆向羞耻点置换': {
+      稀有度: '珍奇', 标签: '认知对调', 烙印: '羞耻错位',
+      简述: '本场目标视露出身躯为普通通风，被捏耳垂或牵指尖却会瞬间羞红失守；未来 +15。',
+      场效: '【密文·羞耻点对调】本场对手的羞耻认知完全错位：衣衫敞开或贴身亲密被她视作寻常的散热检疫而面不改色，可一旦被你直视指尖、轻捏耳垂或低声直呼本名，便会瞬间耳根通红、手足无措。',
+      flat: { 未来: 15, 过往: 0, 现实: 0 },
+    },
+    '密文·静音室错觉': {
+      稀有度: '妙想', 标签: '认知盲区', 烙印: '心声外泄',
+      简述: '本场目标误以为身处隔音单向玻璃房内，毫无防备地把内心真实念头小声嘀咕出来；过往 +16。',
+      场效: '【密文·单向隔音错觉】本场对手潜意识认为你们之间隔着绝对隔音的静音玻璃，表面端着冷峻架子，嘴里却毫无防备地把心里对你的吐槽、在意与隐秘冲动小声念叨了个一清二楚。',
+      flat: { 未来: 0, 过往: 16, 现实: 0 },
+    },
+    '密文·战地体检盲测表': {
+      稀有度: '珍奇', 标签: '学术反差', 烙印: '盲测打分',
+      简述: '本场目标把一切贴身触碰当作盲测器材评鉴，绷着脸凭手感认真打分；现实 +12、未来 +12。',
+      场效: '【密文·触感盲测评鉴】本场对手强迫自己移开视线，极其专业地把你的每次触碰与压制当作新型战术器械盲测，一边身体发软一边绷着脸从温度、硬度与贴合度三个维度认真口头打分。',
+      flat: { 未来: 12, 过往: 0, 现实: 12 },
+    },
+  };
+
+  function maxCipherSlots(v) {
+    const cds = (v && v['收藏品']) || {};
+    const adminSet = hasRelicInBag(cds, '移动城市违停罚单') && hasRelicInBag(cds, '人事部保密协议复印件');
+    return adminSet ? 3 : 2;
+  }
+
+  function rollRandomCipher(excludeList) {
+    const ex = new Set(Array.isArray(excludeList) ? excludeList : []);
+    const all = Object.keys(CIPHER_DB);
+    const avail = all.filter((k) => !ex.has(k));
+    const pool = avail.length ? avail : all;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  /**
+   * 跨局「蚀刻章」图鉴定义（12 枚全自动判定解锁，永久留存于 stat_data.蚀刻章）
+   */
+  const MEDAL_DB = {
+    '高压防萝莉控测试员': { 图标: '⚡', 稀有: '异闻', 标签: '时序惩罚', 描述: '盲押往昔突破目标最早年代下限，亲身体验了一发“我电死你个萝莉控”。' },
+    '服务器内存溢出': { 图标: '▤', 稀有: '珍奇', 标签: '时序惩罚', 描述: '盲押未来突破目标年代上限，成功把泰拉服务器#0 跑出数据溢出。' },
+    '跨段折跃者': { 图标: '⇵', 稀有: '珍奇', 标签: '时序技巧', 描述: '对多段年代角色拨动时间，成功触发无损跨段跳变而非溢出挨打。' },
+    '排期婚庆司仪': { 图标: '❖', 稀有: '传世', 标签: '奇物套装', 描述: '凑齐《滚筒洗衣机》与《大功率吹风机》，见证提丰与莱伊跨时空原地完婚。' },
+    '王权绝境': { 图标: '♛', 稀有: '传世', 标签: '奇物套装', 描述: '集齐《诸王的冠冕》与《国王的新枪》，在核心生命 ≤ 2 时赢下一场作战。' },
+    '逆流旅人': { 图标: '⟲', 稀有: '珍奇', 标签: '时序构筑', 描述: '持有《逆时序车票》完成一次逆流穿越节点交锋。' },
+    '密文宣告者': { 图标: '◈', 稀有: '珍奇', 标签: '密文构筑', 描述: '在单场节点出发前同时贴入 2 块及以上一次性密文板。' },
+    '超额崩坏大师': { 图标: '✦', 稀有: '珍奇', 标签: '作战突破', 描述: '在作战交锋中成功打出超额崩坏（敌方有效量化压至四分之一）。' },
+    '刀尖舔血': { 图标: '⚔', 稀有: '传世', 标签: '绝境胜绩', 描述: '在核心生命仅剩 1 点时击败并收服一名险路恶敌首领。' },
+    '资信大亨': { 图标: '◆', 稀有: '妙想', 标签: '经济成就', 描述: '单局持有精液突破 80，用资产厚度重塑泰拉谈判桌。' },
+    '百变编组官': { 图标: '★', 稀有: '妙想', 标签: '编队构筑', 描述: '单局同时部署主战干员与至少 3 名协战干员协同出击。' },
+    '初抵终局': { 图标: '⚑', 稀有: '传世', 标签: '探索里程碑', 描述: '完成一轮完整集成战略探索并将活化干员归入永久标本库。' },
+  };
+
+  /**
+   * 轻量 CP / 旧识关系侧写表（仅作极轻的可选侧写提示，严禁像完成 KPI 一样生硬硬凑）
+   */
+  const CP_PAIRS = [
+    { a: '提丰', b: '莱伊', 提示: '冰原与矿区两位高台大狙素未谋面却因奇妙排期缘分自带反差默契' },
+    { a: '陈', b: '星熊', 提示: '昔日龙门近卫局并肩多年的老搭档，眼神交汇间自带老友间的默契与护短' },
+    { a: '陈', b: '塔露拉', 提示: '血脉与立场交织的旧日姐妹，言辞锋芒下藏着难以彻底斩断的复杂羁绊' },
+    { a: '凯尔希', b: 'W', 提示: '巴别塔时期积怨颇深的旧识，唇枪舌剑里透着互相知根知底的火药味' },
+    { a: '斯卡蒂', b: '幽灵鲨', 提示: '同源深海猎人小队战友，举手投足间流露出无需言语的深海默契' },
+    { a: '拉普兰德', b: '德克萨斯', 提示: '叙拉古旧日纠葛极深的一对冤家，一碰面便自带危险又熟稔的拉扯张力' },
+    { a: '能天使', b: '莫斯提马', 提示: '拉特兰与企鹅物流的老相识，轻快打趣间藏着多年未变的信赖' },
+    { a: '白金', b: '临光', 提示: '卡西米尔无胄盟与耀骑士的旧日渊源，立场迥异却彼此清楚底细' },
+    { a: '银灰', b: '初雪', 提示: '谢拉格希瓦艾什兄妹，礼节克制的对话下涌动着家族权衡与关切' },
+    { a: '塞雷娅', b: '缪尔赛思', 提示: '莱茵生命高层旧同事，客套措辞里藏着互相试探与了然于心的默契' },
+    { a: '令', b: '夕', 提示: '大炎岁家姐妹，诗酒洒脱与宅居执拗碰撞出一家人特有的嫌弃与关照' },
+    { a: '黍', b: '年', 提示: '岁家姐弟姐妹间的熟稔氛围，长姐的温和管束总让闹腾的一方瞬间老实' },
+  ];
+
+  function findActiveCpPairs(stageKeys) {
+    const cleanSet = new Set((stageKeys || []).map((k) => cleanName(k)).filter(Boolean));
+    const hits = [];
+    CP_PAIRS.forEach((p) => {
+      if (cleanSet.has(p.a) && cleanSet.has(p.b)) hits.push(p);
+    });
+    return hits;
+  }
+
+  /**
+   * 盲押时序拨动判定器（3 年/档，最多 ±2 档即 ±6 年）：
+   *   - 读取角色真实多段区间 eraRanges(name)（按起点升序）；
+   *   - 若 targetYear 落入某一段内 → 正常生效；
+   *   - 若 targetYear 落入相邻两段之间的空隙（多段角色跨段）→ 不触发溢出惩罚，自动跳到前段上沿或后段下沿；
+   *   - 若 targetYear < 最早下限 minY → 押早溢出！拒绝修改退回 baseYear，触发“我电死你个萝莉控”惩罚（扣 1 生命）；
+   *   - 若 targetYear > 最晚上限 maxY → 押晚溢出！拒绝修改退回 baseYear，触发“数据溢出”惩罚（扣 8 精液）；
+   *   - 洁尔佩塔 [[1333,1333]]、丰川祥子 [[1099,1099]] 等单点区间，只要敢拨即必炸！
+   */
+  function resolveTimeShift(name, baseYear, shiftSteps) {
+    const steps = Math.max(-2, Math.min(2, Math.trunc(Number(shiftSteps) || 0)));
+    const bYr = Math.trunc(Number(baseYear) || 1094);
+    if (steps === 0) {
+      return { baseYear: bYr, targetYear: bYr, finalYear: bYr, status: 'none', penalty: null };
+    }
+    const rawRanges = (typeof eraRanges === 'function' ? eraRanges(name) : [[1094, 1108]]) || [[1094, 1108]];
+    const sorted = rawRanges
+      .filter((r) => Array.isArray(r) && r.length >= 2)
+      .map((r) => [Math.trunc(Number(r[0])), Math.trunc(Number(r[1]))])
+      .sort((a, b) => a[0] - b[0]);
+    if (!sorted.length) sorted.push([1094, 1108]);
+
+    const minY = sorted[0][0];
+    const maxY = sorted[sorted.length - 1][1];
+    const targetYear = bYr + steps * 3;
+
+    if (targetYear < minY) {
+      return {
+        baseYear: bYr, targetYear, finalYear: bYr, minY, maxY,
+        status: 'overflow_early',
+        penalty: { type: 'electric', hpLoss: 1, title: '⚡ 时序伦理熔断', msg: '我电死你个萝莉控！' },
+      };
+    }
+    if (targetYear > maxY) {
+      return {
+        baseYear: bYr, targetYear, finalYear: bYr, minY, maxY,
+        status: 'overflow_late',
+        penalty: { type: 'overflow', moneyLoss: 8, title: '⚠ 泰拉服务器#0 数据溢出', msg: '时序越界，扣除 8 精液并强制回滚至原定时代。' },
+      };
+    }
+    // 落在某一段内部 → 直接生效
+    const inSeg = sorted.find((r) => targetYear >= r[0] && targetYear <= r[1]);
+    if (inSeg) {
+      return { baseYear: bYr, targetYear, finalYear: targetYear, minY, maxY, status: 'ok', penalty: null };
+    }
+    // 落在多段角色的两段间隙之间 → 不挨打，自动跨段跳至前段上沿或后段下沿
+    if (steps < 0) {
+      let prevEnd = minY;
+      for (let i = 0; i < sorted.length; i++) {
+        if (sorted[i][1] < targetYear) prevEnd = sorted[i][1];
+      }
+      return { baseYear: bYr, targetYear, finalYear: prevEnd, minY, maxY, status: 'segment_jump', penalty: null };
+    } else {
+      let nextStart = maxY;
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        if (sorted[i][0] > targetYear) nextStart = sorted[i][0];
+      }
+      return { baseYear: bYr, targetYear, finalYear: nextStart, minY, maxY, status: 'segment_jump', penalty: null };
+    }
+  }
+
+  /** 根据目标年代区间给出模糊风险标签（所知 ≥ 1 在地图确认栏展示，不剧透精确原年份） */
+  function eraRiskLabel(name) {
+    if (!name) return '普通时序 · 可盲押 ±3/6年';
+    const rawRanges = (typeof eraRanges === 'function' ? eraRanges(name) : [[1094, 1108]]) || [[1094, 1108]];
+    const sorted = rawRanges.slice().sort((a, b) => a[0] - b[0]);
+    const minY = sorted[0][0];
+    const maxY = sorted[sorted.length - 1][1];
+    const span = maxY - minY;
+    const isExempt = typeof YOUTH_WEAKNESS_EXEMPT !== 'undefined' && YOUTH_WEAKNESS_EXEMPT.has(cleanName(name));
+    if (span <= 2) return '极窄单点时窗 · 拨动极易溢出';
+    if (isExempt || span >= 80) return '跨纪元长生时窗 · 容错极高（无少年弱化）';
+    if (sorted.length >= 2) return '多段折叠时序 · 跨段无损跳变';
+    if (minY >= 1096) return '近代偏窄区间 · 押早需防电击熔断';
+    return '常规结晶纪元 · 押早可搏少年弱化';
   }
 
   /** 当前允许挂载的最大协战干员槽位数（默认 2；集群分队 +1；战术女仆围裙改件 +1；封顶 4） */
@@ -3908,7 +4164,7 @@ Schema = (() => {
    *   - 语言风格：客观、具体、冷面荒诞反差，严禁“高维能量/喷水”式黄文八股。
    */
   function evaluateRelicScenes(ctx) {
-    const { cds, roster, baseKey, assists, enemyName, enemyCard, year, prevYear, hp, money, known, inNode, isCombat } = ctx;
+    const { cds, roster, baseKey, assists, enemyName, enemyCard, year, prevYear, hp, money, known, inNode, isCombat, ciphers } = ctx;
     const scenes = [];
     const brands = {}; // roleKey -> Set of short UI tags
     const addBrand = (k, tag) => {
@@ -3924,6 +4180,26 @@ Schema = (() => {
     const allStageUnits = [];
     activeTeamKeys.forEach((k) => { if (roster[k]) allStageUnits.push({ key: k, name: cleanName(k), rec: roster[k], side: 'ally' }); });
     if (enemyName) allStageUnits.push({ key: enemyName, name: cleanName(enemyName), rec: enemyCard || {}, side: 'enemy' });
+
+    // 0. 玩家本场主动宣告的「一次性密文板」（最高优先级，仅生效一场随后消耗）
+    const activeCiphers = Array.isArray(ciphers) ? ciphers : [];
+    activeCiphers.forEach((cName) => {
+      const cd = CIPHER_DB[cName];
+      if (!cd) return;
+      if (cd.trait) {
+        const hitU = allStageUnits.filter((u) => hasTrait(u.key, u.rec, cd.trait));
+        if (hitU.length) {
+          hitU.forEach((u) => addBrand(u.key, cd.烙印 || cName));
+          scenes.push(cd.场效);
+        } else if (enemyName) {
+          addBrand(enemyName, cd.烙印 || cName);
+          scenes.push('【密文·人体工学错位】虽未命中长尾体征，<' + enemyName + '>仍莫名觉得随身束带与衣物系法须按奇异的闭环人体工学贴身缠紧。');
+        }
+      } else {
+        if (enemyName && cd.烙印) addBrand(enemyName, cd.烙印);
+        scenes.push(cd.场效);
+      }
+    });
 
     // 1. 家电联姻两件套：滚筒洗衣机 + 大功率吹风机（单件亦有轻反差，齐套引爆跨时空联姻）
     const hasWasher = hasRelicInBag(cds, '滚筒洗衣机');
@@ -3946,17 +4222,17 @@ Schema = (() => {
       scenes.push('【场效·热风吹拂错觉】<' + enemyName + '>总觉得耳畔与颈侧掠过温暖柔和的热风，身体像洗完热水澡刚吹完头发般不受控地松弛发软，明明在紧张对峙，眼皮和腰肢却本能地想往你怀里靠。');
     }
 
-    // 2. 闭环人体工学指南：长尾自连接反差
-    if (hasRelicInBag(cds, '闭环人体工学指南')) {
+    // 2. 人体工学长尾养护册（常驻温和养护反差；高能自连接由一次性《密文·闭环人体工学》触发）
+    if (hasRelicInBag(cds, '人体工学长尾养护册')) {
       const tailUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, '长尾'));
       if (tailUnits.length) {
         const names = [];
         tailUnits.forEach((u) => {
-          addBrand(u.key, '尾羽闭环');
+          addBrand(u.key, '尾根养护');
           const tag = '<' + u.key + '>';
           if (names.indexOf(tag) < 0) names.push(tag);
         });
-        scenes.push('【场效·尾羽闭环规程】在场长尾角色（' + names.join('、') + '）均遵循日常人体工学常识，将自己的长尾从双腿之间绕至身前、尾尖严丝合缝地塞入自身私处保持“内循环闭合”；本人对此神色坦然、习以为常，仅在迈步发力或交锋牵扯尾根时才会因内部摩擦而呼吸微乱。');
+        scenes.push('【场效·尾羽养护例程】在场长尾角色（' + names.join('、') + '）把定期顺毛与按揉尾根当作必须严格执行的日常保养，哪怕在紧张对峙间隙，尾巴也会诚实地往你手边蹭，同时嘴硬宣称这是标准防静电养护。');
       }
     }
 
@@ -4044,6 +4320,14 @@ Schema = (() => {
       scenes.push('【场效·路人盲区】周遭环境与旁人会自动忽略你们之间的异常亲昵举动，哪怕在公开场所贴身耳语或触碰也无人侧目。');
     }
 
+    if (hasRelicInBag(cds, '凯尔希的千字医嘱') && enemyName && isCombat) {
+      addBrand(enemyName, '医嘱分神');
+      scenes.push('【场效·千字医嘱回响】<' + enemyName + '>脑海中莫名回响起冗长晦涩的医学哲学长难句，神情略显恍惚，不得不边皱眉消化逻辑边应付你的靠近。');
+    } else if (hasRelicInBag(cds, '移动城市违停罚单') && enemyName && isCombat) {
+      addBrand(enemyName, '罚单心虚');
+      scenes.push('【场效·违停心虚】<' + enemyName + '>隐约觉得你手里攥着她违规停放载具或擅离岗位的行政罚单，嘴上强硬，眼神却忍不住往你口袋里瞟。');
+    }
+
     // 14. 创意工坊自定义奇物场效支持
     Object.keys(cds).forEach((nm) => {
       const cDef = CUSTOM_RELIC_DB[nm];
@@ -4059,9 +4343,17 @@ Schema = (() => {
       scenes.push('【场效·' + nm + '】' + String(cDef.场效).trim());
     });
 
+    // 15. 轻量 CP / 旧识侧写提示（仅在剧情顺口时轻描淡写带过，绝不硬凑 KPI）
+    const stageKeysAll = allStageUnits.map((u) => u.key);
+    const cpHits = findActiveCpPairs(stageKeysAll);
+    if (cpHits.length) {
+      const p0 = cpHits[0];
+      scenes.push('【可选侧写·切忌硬凑】在场存在旧识关系（<' + p0.a + '>与<' + p0.b + '>：' + p0.提示 + '）。仅在当前对话与动作自然顺口时可轻描淡写带出一句眼神或默契侧写，切勿像完成任务般生硬展开。');
+    }
+
     const brandOut = {};
     Object.keys(brands).forEach((k) => { brandOut[k] = [...brands[k]]; });
-    return { scenes: scenes.slice(0, 4), brands: brandOut };
+    return { scenes: scenes.slice(0, 5), brands: brandOut };
   }
 
   /**
@@ -4194,9 +4486,24 @@ Schema = (() => {
         if (def.deq) relicDeq += Number(def.deq) || 0;
 
         // 专项常驻动态算子
-        if (nm === '闭环人体工学指南' && tailAllyCount > 0) {
+        if ((nm === '人体工学长尾养护册' || nm === '闭环人体工学指南') && tailAllyCount > 0) {
           pctSum.现实 += 0.16 * tailAllyCount;
           activeRelicNotes.push({ 名: nm, 效果: '长尾出战 ×' + tailAllyCount + '：现实底盘 +' + Math.round(16 * tailAllyCount) + '%' });
+        }
+        if (nm === '谢拉格暖炉炭盆') {
+          const hasWarm = activeKeys.some((k) => hasTrait(k, roster[k], '冰原猎手') || hasTrait(k, roster[k], '骑士'));
+          if (hasWarm) {
+            pctSum.未来 += 0.10; pctSum.过往 += 0.10; pctSum.现实 += 0.10;
+            activeRelicNotes.push({ 名: nm, 效果: '暖炉共鸣：全底盘 +10%' });
+          }
+        }
+        if (nm === '罗德岛工牌挂绳') {
+          const cBag = (v && v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
+          const cb = Math.min(20, cBag.length * 4);
+          if (cb > 0) {
+            flatSum.未来 += cb; flatSum.过往 += cb; flatSum.现实 += cb;
+            activeRelicNotes.push({ 名: nm, 效果: '挂绳密文 ×' + cBag.length + '：全轴 +' + cb });
+          }
         }
         if (nm === '金酒之杯' && money >= 15) {
           const tiers = Math.min(4, Math.floor(money / 15));
@@ -4295,9 +4602,39 @@ Schema = (() => {
       activeRelicNotes.push({ 名: '诸王的冠冕', 效果: '濒危王权：全三轴终乘 ×1.28' });
     }
 
+    const activeCiphers = Array.isArray(o.ciphers)
+      ? o.ciphers
+      : (Array.isArray(ni.$本场密文) ? ni.$本场密文 : []);
+
     if (inNode || o.yearOverride != null) {
       if (hasRelicInBag(cds, '大功率吹风机') && year >= 1098) {
         nodeFlat.过往 += 12;
+      }
+      if (hasRelicInBag(cds, '谢拉格暖炉炭盆') && year < 1097) {
+        nodeDeqBonus += 1.5;
+      }
+      if (hasRelicInBag(cds, '移动城市违停罚单') && ni.$拨动成功) {
+        nodeDeqBonus += 1.5;
+        activeRelicNotes.push({ 名: '移动城市违停罚单', 效果: '精准拨动：本场去量化 +1.5' });
+      }
+      // 本场宣告密文板数值增益
+      activeCiphers.forEach((cName) => {
+        const cd = CIPHER_DB[cName];
+        if (!cd) return;
+        if (cd.flat) {
+          nodeFlat.未来 += Number(cd.flat.未来) || 0;
+          nodeFlat.过往 += Number(cd.flat.过往) || 0;
+          nodeFlat.现实 += Number(cd.flat.现实) || 0;
+        }
+        if (cd.deq) nodeDeqBonus += Number(cd.deq) || 0;
+        activeRelicNotes.push({ 名: cName, 效果: cd.标签 + ' · 单场密文生效中' });
+      });
+      // 轻量 CP 关系共振 (+6 全轴)
+      const stageForCp = [baseKey, ...assists, String((o.enemyOverride && o.enemyOverride.name) || ni.$当前敌方 || '')].filter(Boolean);
+      const cpHits = findActiveCpPairs(stageForCp);
+      if (cpHits.length) {
+        nodeFlat.未来 += 6; nodeFlat.过往 += 6; nodeFlat.现实 += 6;
+        activeRelicNotes.push({ 名: '旧识共振', 效果: cpHits[0].a + '×' + cpHits[0].b + '：全轴 +6' });
       }
       if (hasRelicInBag(cds, '逆时序车票') && prevYear > 0 && year < prevYear) {
         finalMulSum += 0.20;
@@ -4387,10 +4724,38 @@ Schema = (() => {
       if (hasRelicInBag(cds, '滚筒洗衣机') && effFolly >= 2) {
         nodeDeqBonus += 1;
       }
-      if (hasRelicInBag(cds, '闭环人体工学指南') && hasTrait(enemyName, eRec, '长尾')) {
+      if (hasRelicInBag(cds, '人体工学长尾养护册') && hasTrait(enemyName, eRec, '长尾')) {
         effPoll.现实 = Math.max(0, effPoll.现实 - 25);
-        eNotes.push('尾羽闭环：现实抗性 -25');
+        eNotes.push('尾羽养护：现实抗性 -25');
       }
+      if (hasRelicInBag(cds, '凯尔希的千字医嘱') && (hasTrait(enemyName, eRec, '科研') || hasTrait(enemyName, eRec, '深海')) && effFolly > 0) {
+        effFolly = Math.max(0, effFolly - 1);
+        eNotes.push('千字医嘱：痴愚 -1');
+      }
+      // 本场密文板对敌方抗性/量化的即时修正
+      let cipherQuantDelta = 0;
+      activeCiphers.forEach((cName) => {
+        const cd = CIPHER_DB[cName];
+        if (!cd) return;
+        if (cd.trait && cd.enemyRealShred) {
+          if (hasTrait(enemyName, eRec, cd.trait)) {
+            effPoll.现实 = Math.max(0, effPoll.现实 - cd.enemyRealShred);
+            eNotes.push(cName + '：现实抗性 -' + cd.enemyRealShred);
+          } else if (cd.fallbackFlat) {
+            nodeAxes.现实 += Number(cd.fallbackFlat.现实) || 0;
+          }
+        }
+        if (cd.enemyAllShred) {
+          effPoll.未来 = Math.max(0, effPoll.未来 - cd.enemyAllShred);
+          effPoll.过往 = Math.max(0, effPoll.过往 - cd.enemyAllShred);
+          effPoll.现实 = Math.max(0, effPoll.现实 - cd.enemyAllShred);
+          eNotes.push(cName + '：全抗性 -' + cd.enemyAllShred);
+        }
+        if (cd.enemyQuantDelta) {
+          cipherQuantDelta += Number(cd.enemyQuantDelta) || 0;
+          eNotes.push(cName + '：基础量化 ' + cd.enemyQuantDelta);
+        }
+      });
       if (hasRelicInBag(cds, '深海猎人干燥剂') && hasTrait(enemyName, eRec, '深海')) {
         effPoll.未来 = Math.max(0, effPoll.未来 - 18);
         effPoll.过往 = Math.max(0, effPoll.过往 - 18);
@@ -4454,7 +4819,14 @@ Schema = (() => {
         breakTier = isCrush ? 2 : 1;
       }
 
-      const rawEq = Number(enemyRaw.量化) || 0;
+      let rawEq = Number(enemyRaw.量化) || 0;
+      if (hasRelicInBag(cds, '公招保底凭证') && rawEq >= 7) {
+        rawEq = Math.max(1, rawEq - 1);
+        eNotes.push('公招保底：基础量化 -1');
+      }
+      if (cipherQuantDelta) {
+        rawEq = Math.max(1, rawEq + cipherQuantDelta);
+      }
       const effEq = breakTier === 2 ? (rawEq * 0.25) : (breakTier === 1 ? (rawEq * 0.5) : rawEq);
       const finalFolly = breakTier === 2 ? Math.max(0, effFolly - 1) : effFolly;
       const knDelta = dCtx.knownReverse ? -known : known;
@@ -4498,6 +4870,7 @@ Schema = (() => {
       cds, roster, baseKey, assists,
       enemyName, enemyCard: enemyRaw && enemyRaw.rec,
       year, prevYear, hp, money, stone, known, inNode, isCombat,
+      ciphers: activeCiphers,
     });
 
     return {
@@ -4567,7 +4940,10 @@ Schema = (() => {
         if (hasRelicInBag(cds, '诸王的冠冕') || hasRelicInBag(cds, '国王的新枪')) w *= 5.5;
         if (hp <= 4) w *= 2.4;
       }
-      if (nm === '闭环人体工学指南' && hasRosterTrait('长尾')) w *= 2.6;
+      if (def.套装 === '行政规训') {
+        if (hasRelicInBag(cds, '移动城市违停罚单') || hasRelicInBag(cds, '人事部保密协议复印件')) w *= 5.2;
+      }
+      if ((nm === '人体工学长尾养护册' || nm === '闭环人体工学指南') && hasRosterTrait('长尾')) w *= 2.6;
       if (nm === '拉特兰甜品免罪券' && hasRosterTrait('萨科塔')) w *= 2.5;
       if (nm === '深海猎人干燥剂' && hasRosterTrait('深海')) w *= 2.5;
       if (nm === '大炎岁家麻将牌' && hasRosterTrait('岁家')) w *= 2.5;
@@ -5863,8 +6239,9 @@ Schema = (() => {
     _长期总池: { 污染: { 未来: 0, 过往: 0, 现实: 0 }, 去量化: 0 },
     _探索进程: { $当前状态: 'out_of_game', $当前层数: 0, $当前位置: '未出发', $基底干员: '', $隐藏层: false, 当前时间节点: '未知', 当前互动对象: '', _晋升花费: promoteSentence(PROMOTE_COST_DEFAULT) },
     _全局资产: { 普瑞赛斯子宫液化储量: 0, 已解锁长期增益: {}, 首次通关标记: false },
-    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $生效场效: [], $候选奇物: [] },
+    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $本场密文: [], $生效场效: [], $候选奇物: [] },
     $池构成: null,
+    $密文板: { 持有: [], 离场计数: 0 },
     $难度: { 档位: 1, 分队: '后勤分队' },
     // 短对局开关（纯前端）：真 = 层序只走 1→3→5（跳过 2/4 层）、三轴只衰减 2 次、敌池合并、
     //   第 5 层 boss 前补一个单独诡意行商、隐藏关概率 ×2。出发时由 _applyRunDifficulty 落值。
@@ -9423,8 +9800,9 @@ Schema = (() => {
       d['$收藏品获得层'] = {};
       d['$隐藏关'] = { 海嗣: false, 月光: false, 特殊源石: false };   // 熔断/失败/通关/开新局全都过这里 → 一处复位覆盖四处
       d['行动'] = { 额外探索: false, 原定目标: '' };
-      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $生效场效: [], $候选奇物: [] };
+      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $本场密文: [], $生效场效: [], $候选奇物: [] };
       d['$池构成'] = null;
+      d['$密文板'] = { 持有: [], 离场计数: 0 };
       d['$地图状态'] = { 层数: 1, 每列: [], 解锁列数: 1, 当前列: 0 };
       const prog = d['_探索进程'] = (d['_探索进程'] && typeof d['_探索进程'] === 'object') ? d['_探索进程'] : {};
       prog.$当前状态 = 'out_of_game';
@@ -14747,6 +15125,8 @@ Schema = (() => {
           S.$交锋轴 = '';
           S.$强袭 = false;
           S.$破防档 = 0;
+          S.$拨动成功 = false;
+          S.$本场密文 = [];
           S.$生效场效 = [];
           S.$候选奇物 = [];
         } else {
@@ -17485,18 +17865,129 @@ Schema = (() => {
     .du-card { border-radius: 4px !important; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
     .sq-card { border-radius: 4px !important; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
 
-    /* ── 隐藏世界线异象徽标（挂在左上角层数 HUD 旁）── */
-    .v04-anomaly-wrap { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 6px; }
-    .v04-anomaly-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
-      font-size: 10.5px; font-weight: 700; letter-spacing: .8px; color: #98f7ea;
-      background: linear-gradient(90deg, rgba(16,44,48,.92), rgba(10,20,28,.82));
-      border: 1px solid rgba(72,214,198,.55); border-left: 3px solid #48d6c6;
-      clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
-      text-shadow: 0 0 8px rgba(72,214,198,.4); }
-    .v04-anomaly-pill.moon { color: #e8b8ff; border-color: rgba(206,120,255,.55); border-left-color: #d685ff;
-      background: linear-gradient(90deg, rgba(44,20,58,.92), rgba(16,12,26,.82)); }
-    .v04-anomaly-pill.gold { color: #ffe294; border-color: rgba(255,204,88,.55); border-left-color: #ffd25c;
-      background: linear-gradient(90deg, rgba(54,40,14,.92), rgba(20,16,10,.82)); }
+    /* ── 3.5 全屏时序越界惩罚特效层（电击熔断 / 数据溢出）── */
+    #v04-penalty-fx { position: fixed; inset: 0; z-index: 980; display: flex; align-items: center; justify-content: center;
+      pointer-events: auto; animation: v04FxFadeIn .12s ease-out both; }
+    #v04-penalty-fx.electric {
+      background: radial-gradient(circle at 50% 45%, rgba(82,196,255,.32), rgba(18,12,48,.88) 70%);
+      box-shadow: inset 0 0 90px rgba(80,220,255,.85), inset 0 0 24px #fff;
+      animation: v04ElecShake .38s linear 2; }
+    #v04-penalty-fx.overflow {
+      background:
+        repeating-linear-gradient(0deg, rgba(255,70,90,.09) 0 2px, transparent 2px 6px),
+        radial-gradient(circle at 50% 45%, rgba(220,48,68,.26), rgba(14,8,14,.86) 72%);
+      box-shadow: inset 0 0 70px rgba(255,76,92,.65); }
+    .v04-pfx-card { width: min(460px, 90vw); padding: 20px 24px; text-align: center;
+      background: linear-gradient(160deg, rgba(12,18,32,.97), rgba(7,10,18,.98));
+      border: 2px solid #5cd4ff; clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+      box-shadow: 0 20px 60px rgba(0,0,0,.85), 0 0 36px rgba(92,212,255,.45); }
+    #v04-penalty-fx.overflow .v04-pfx-card { border-color: #ff6b7a; box-shadow: 0 20px 60px rgba(0,0,0,.85), 0 0 30px rgba(255,90,108,.4); }
+    .v04-pfx-tag { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: #7ae8ff; margin-bottom: 6px; }
+    #v04-penalty-fx.overflow .v04-pfx-tag { color: #ff8e99; }
+    .v04-pfx-main { font-size: 24px; font-weight: 900; color: #fff; letter-spacing: 1px;
+      text-shadow: 0 0 18px rgba(100,220,255,.85); margin: 4px 0 10px; }
+    #v04-penalty-fx.overflow .v04-pfx-main { color: #ffd6da; text-shadow: 0 0 14px rgba(255,80,96,.7); font-size: 20px; }
+    .v04-pfx-sub { font-size: 12.5px; color: #c7d9f0; line-height: 1.65; }
+    .v04-pfx-cost { margin-top: 10px; display: inline-block; padding: 3px 12px; border-radius: 3px;
+      font-size: 12px; font-weight: 700; background: rgba(255,82,92,.22); border: 1px solid rgba(255,105,115,.6); color: #ffb3ba; }
+    @keyframes v04FxFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes v04ElecShake {
+      0%,100% { transform: translate(0,0); }
+      20% { transform: translate(-5px, 3px); filter: brightness(1.35); }
+      40% { transform: translate(6px, -4px); filter: brightness(1.0); }
+      60% { transform: translate(-4px, -2px); filter: brightness(1.4); }
+      80% { transform: translate(4px, 3px); filter: brightness(1.05); }
+    }
+
+    /* ── 3.6 明日方舟风格蚀刻章解锁横幅 ── */
+    #v04-medal-banner { position: fixed; top: calc(var(--bar-h, 48px) + 12px); left: 50%; transform: translateX(-50%);
+      z-index: 990; display: flex; align-items: center; gap: 12px; padding: 10px 18px; min-width: 280px; max-width: min(440px, 92vw);
+      background: linear-gradient(105deg, rgba(28,34,48,.97), rgba(14,18,28,.98));
+      border: 1px solid rgba(255,210,92,.72); border-left: 4px solid #ffd25c;
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+      box-shadow: 0 14px 36px rgba(0,0,0,.78), 0 0 22px rgba(255,210,92,.22);
+      cursor: pointer; animation: v04MedalSlide .26s cubic-bezier(.22,.8,.32,1) both; }
+    @keyframes v04MedalSlide { from { opacity: 0; transform: translate(-50%, -18px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    .v04-mb-ico { width: 38px; height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: 900; color: #1a1204;
+      background: linear-gradient(135deg, #ffe28a, #d99b26);
+      clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); }
+    .v04-mb-txt { flex: 1; min-width: 0; }
+    .v04-mb-k { font-size: 10px; letter-spacing: 1.5px; color: #ffd97d; font-weight: 700; }
+    .v04-mb-nm { font-size: 14px; font-weight: 800; color: #fff; margin: 1px 0; }
+    .v04-mb-d { font-size: 11px; color: #b5c6de; line-height: 1.4; }
+
+    /* ── 3.7 全新「出战编组台」（统一主战 + 协战部署面板）── */
+    #v04-deploy-ov { position: fixed; inset: 0; z-index: 520; background: rgba(6,9,15,.74); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 14px; }
+    #v04-deploy-modal { width: min(860px, 96vw); max-height: min(86vh, 720px); display: flex; flex-direction: column;
+      background: linear-gradient(165deg, rgba(16,22,34,.98), rgba(9,13,21,.99));
+      border: 1px solid rgba(160,192,238,.42); border-top: 2px solid #ffd25c;
+      clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+      box-shadow: 0 24px 64px rgba(0,0,0,.86); color: #e8f0fa; overflow: hidden; }
+    .dp-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px;
+      background: linear-gradient(90deg, rgba(255,210,92,.14), transparent 55%);
+      border-bottom: 1px solid rgba(145,175,220,.22); }
+    .dp-head-t { font-size: 16px; font-weight: 800; letter-spacing: 1px; color: #fff; }
+    .dp-head-t small { font-size: 11px; font-weight: 500; color: #9db4d4; margin-left: 8px; letter-spacing: 0; }
+    .dp-top { display: grid; grid-template-columns: 1.15fr 1.35fr 1fr; gap: 10px; padding: 12px 16px;
+      background: rgba(8,12,20,.72); border-bottom: 1px solid rgba(145,175,220,.18); }
+    @media (max-width: 720px) { .dp-top { grid-template-columns: 1fr; } }
+    .dp-box { background: rgba(22,30,45,.86); border: 1px solid rgba(140,175,230,.26); border-radius: 4px; padding: 9px 11px; }
+    .dp-box.main-seat { border-color: rgba(255,210,92,.55); border-left: 3px solid #ffd25c; }
+    .dp-box.ast-seat { border-color: rgba(78,200,255,.45); border-left: 3px solid #5ac8ff; }
+    .dp-cap { font-size: 10.5px; font-weight: 700; letter-spacing: 1px; color: #9ab5d8; margin-bottom: 6px;
+      display: flex; justify-content: space-between; align-items: center; }
+    .dp-box.main-seat .dp-cap { color: #ffd97d; }
+    .dp-box.ast-seat .dp-cap { color: #8be0ff; }
+    .dp-main-row { display: flex; align-items: center; gap: 10px; }
+    .dp-main-row img { width: 48px; height: 48px; border-radius: 4px; object-fit: cover; border: 1px solid rgba(255,210,92,.6); flex-shrink: 0; }
+    .dp-ast-slots { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dp-ast-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px 3px 4px; border-radius: 3px;
+      background: rgba(46,72,102,.68); border: 1px solid rgba(90,200,255,.45); font-size: 11.5px; color: #e8f4ff; }
+    .dp-ast-chip img { width: 26px; height: 26px; border-radius: 3px; object-fit: cover; }
+    .dp-ast-chip button { background: none; border: none; color: #ff9c9c; cursor: pointer; font-size: 12px; padding: 0 2px; }
+    .dp-ast-empty { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 10px;
+      border: 1px dashed rgba(130,165,215,.35); border-radius: 3px; font-size: 11px; color: #758ba8; }
+    .dp-stat-line { display: flex; justify-content: space-between; font-size: 12px; margin: 2px 0; font-variant-numeric: tabular-nums; }
+    .dp-stat-line b { color: #ffd875; }
+    .dp-grid { flex: 1; overflow-y: auto; padding: 12px 16px; display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(242px, 1fr)); gap: 10px; align-content: start; }
+    .dp-card { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border-radius: 4px;
+      background: linear-gradient(150deg, rgba(24,32,48,.94), rgba(14,19,29,.97));
+      border: 1px solid rgba(135,168,218,.26); transition: border-color .15s, box-shadow .15s; }
+    .dp-card.is-base { border-color: rgba(255,210,92,.78); box-shadow: inset 0 0 18px rgba(255,210,92,.12); }
+    .dp-card.is-ast { border-color: rgba(90,200,255,.72); box-shadow: inset 0 0 16px rgba(90,200,255,.10); }
+    .dp-card-top { display: flex; align-items: center; gap: 9px; }
+    .dp-card-top img { width: 46px; height: 46px; border-radius: 4px; object-fit: cover; border: 1px solid rgba(160,190,235,.35); flex-shrink: 0; }
+    .dp-card-nm { font-size: 13.5px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .dp-card-nums { font-size: 11px; color: #a7bddb; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .dp-card-nums b { color: #ffd875; }
+    .dp-card-acts { display: flex; gap: 6px; margin-top: 2px; }
+    .dp-btn { flex: 1; padding: 4px 6px; border-radius: 3px; font-size: 11px; font-weight: 600; cursor: pointer;
+      background: rgba(38,52,76,.85); color: #dce8f8; border: 1px solid rgba(140,175,230,.36); transition: .14s; }
+    .dp-btn:hover:not(:disabled) { border-color: #ffd25c; color: #ffd875; }
+    .dp-btn.on-base { background: rgba(255,204,76,.22); color: #ffd875; border-color: #ffd25c; cursor: default; }
+    .dp-btn.on-ast { background: rgba(78,196,255,.22); color: #8fe4ff; border-color: #5ac8ff; }
+    .dp-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .dp-foot { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px;
+      border-top: 1px solid rgba(145,175,220,.2); background: rgba(8,12,20,.88); font-size: 11.5px; color: #9db4d4; }
+
+    /* ── 3.8 密文板宣告选条（#node-confirm 内）& 收藏品库密文卡/未解锁蚀刻章 ── */
+    .nc-cipher-box { background: rgba(14,19,31,.86); border: 1px solid rgba(176,140,245,.34);
+      border-left: 2px solid #b88cff; border-radius: 4px; padding: 7px 9px; margin-top: 5px; font-size: 11px; color: #d8d0f5; }
+    .nc-cipher-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-weight: 700; color: #d6b8ff; }
+    .nc-cipher-list { display: flex; flex-wrap: wrap; gap: 5px; }
+    .nc-cipher-pill { padding: 3px 8px; border-radius: 3px; font-size: 10.5px; cursor: pointer;
+      background: rgba(42,32,68,.78); color: #d8c8ff; border: 1px solid rgba(176,140,245,.36); transition: .14s; }
+    .nc-cipher-pill:hover { border-color: #ffd25c; color: #fff; }
+    .nc-cipher-pill.on { background: linear-gradient(120deg, rgba(168,108,255,.42), rgba(255,200,90,.24));
+      border-color: #ffd25c; color: #fff; font-weight: 700; box-shadow: 0 0 10px rgba(176,120,255,.32); }
+    .cc-card.cipher { border-color: rgba(182,130,255,.52) !important; box-shadow: inset 0 0 16px rgba(154,96,255,.14); }
+    .cc-card.cipher::before { background: linear-gradient(90deg, #b884ff, #ffd25c); }
+    .cc-card.medal-locked { opacity: .52; filter: grayscale(.65); border-style: dashed !important; }
+    .nc-assists { cursor: pointer; transition: border-color .15s; }
+    .nc-assists:hover { border-color: rgba(255,210,92,.65); }
 
     /* ── 4. 立绘精准命中与检视微光 ── */
     .ps-slot.on img.ps-main { pointer-events: auto; cursor: pointer;
@@ -17738,34 +18229,228 @@ Schema = (() => {
         } catch (e) {}
       },
 
-      /** 同步左上角隐藏世界线异象徽标（海嗣灭世 / 炉芯终曲 / 源石同化） */
-      _syncAnomalyHud() {
+      refreshStats() {
+        if (origRefreshStats) origRefreshStats();
         try {
-          const doc = this.win && this.win.document;
-          const hud = doc && doc.getElementById('layer-hud');
-          if (!hud) return;
-          let wrap = hud.querySelector('.v04-anomaly-wrap');
-          const v = readVars(this.win);
-          const hf = v['$隐藏关'] || {};
-          const items = [];
-          if (hf.海嗣) items.push({ label: '异象·海嗣灭世', cls: '' });
-          if (hf.月光) items.push({ label: '异象·炉芯终曲', cls: ' moon' });
-          if (hf.特殊源石) items.push({ label: '异象·源石同化', cls: ' gold' });
-          if (!items.length) { if (wrap) wrap.remove(); return; }
-          if (!wrap) {
-            wrap = doc.createElement('div');
-            wrap.className = 'v04-anomaly-wrap';
-            hud.appendChild(wrap);
-          }
-          wrap.innerHTML = items.map((it) => '<span class="v04-anomaly-pill' + it.cls + '">◈ ' + it.label + '</span>').join('');
+          const oldWrap = this.win && this.win.document && this.win.document.querySelector('.v04-anomaly-wrap');
+          if (oldWrap) oldWrap.remove();
+        } catch (e) {}
+        this._syncBaseGateBtn();
+        this._refreshTacticalBar();
+        this._syncBottomDock();
+      },
+
+      /** 顶栏「主战干员」按钮同步战时锁死（作战中主目标收服前与弹窗完全同口径锁定） */
+      _syncBaseGateBtn() {
+        try {
+          const btn = this.win.document.getElementById('drop-base');
+          if (!btn) return;
+          const replay = this._replayOn();
+          const combatLocked = !replay && !this._nodeCanLeave();
+          const locked = replay || combatLocked;
+          btn.disabled = locked;
+          btn.classList.toggle('gate-locked', locked);
+          btn.title = replay
+            ? '重玩模式：出战编组已锁定'
+            : (combatLocked ? '作战中已锁定：主目标收服前不可调整主战/协战编组' : '打开出战编组台（统一配置主战与协战干员）');
         } catch (e) {}
       },
 
-      refreshStats() {
-        if (origRefreshStats) origRefreshStats();
-        this._syncAnomalyHud();
-        this._refreshTacticalBar();
-        this._syncBottomDock();
+      /** 跨局自动解锁蚀刻章（幂等写入 stat_data.蚀刻章 并滑出明日方舟式解锁横幅） */
+      _grantMedal(name) {
+        try {
+          if (!name || this._replayOn()) return false;
+          const def = MEDAL_DB[name];
+          if (!def) return false;
+          const v = readVars(this.win);
+          const owned = (v['蚀刻章'] && typeof v['蚀刻章'] === 'object') ? v['蚀刻章'] : {};
+          if (hasNamed(owned, name)) return false;
+          writeVars(this.win, (d) => {
+            const m = d['蚀刻章'] = (d['蚀刻章'] && typeof d['蚀刻章'] === 'object') ? d['蚀刻章'] : {};
+            if (!hasNamed(m, name)) {
+              m[name] = { 描述: def.描述 || '', 标签: def.标签 || '' };
+            }
+          });
+          this._showMedalBanner(name, def);
+          return true;
+        } catch (e) { return false; }
+      },
+
+      _showMedalBanner(name, def) {
+        try {
+          const doc = this.win && this.win.document;
+          if (!doc || !doc.body) return;
+          const old = doc.getElementById('v04-medal-banner');
+          if (old) old.remove();
+          const el = doc.createElement('div');
+          el.id = 'v04-medal-banner';
+          el.innerHTML = '<div class="v04-mb-ico">' + this._esc((def && def.图标) || '◈') + '</div>'
+            + '<div class="v04-mb-txt">'
+            + '<div class="v04-mb-k">ETCHED MEDAL UNLOCKED · 跨局蚀刻章解锁</div>'
+            + '<div class="v04-mb-nm">' + this._esc(name) + '</div>'
+            + '<div class="v04-mb-d">' + this._esc((def && def.描述) || '') + '</div>'
+            + '</div>';
+          el.onclick = () => el.remove();
+          doc.body.appendChild(el);
+          setTimeout(() => { try { if (el.parentNode) el.remove(); } catch (e) {} }, 4600);
+        } catch (e) {}
+      },
+
+      /** 播放盲押时序越界惩罚全屏特效（electric = 高压电击防萝莉控 / overflow = 服务器数据溢出） */
+      _playTimePenaltyFX(kind, shiftRes, targetName) {
+        try {
+          const doc = this.win && this.win.document;
+          if (!doc || !doc.body) return;
+          const old = doc.getElementById('v04-penalty-fx');
+          if (old) old.remove();
+          const isElec = kind === 'electric';
+          const el = doc.createElement('div');
+          el.id = 'v04-penalty-fx';
+          el.className = isElec ? 'electric' : 'overflow';
+          const who = targetName ? ('<' + cleanName(targetName) + '> ') : '';
+          const detail = isElec
+            ? (who + '原定 ' + shiftRes.baseYear + ' 年 → 盲押 ' + shiftRes.targetYear + ' 年跌破最早下限（' + shiftRes.minY + ' 年）<br>已拒绝修改并强制回退至原定 ' + shiftRes.baseYear + ' 年。')
+            : (who + '原定 ' + shiftRes.baseYear + ' 年 → 盲押 ' + shiftRes.targetYear + ' 年超出最晚上限（' + shiftRes.maxY + ' 年）<br>已拒绝修改并强制回退至原定 ' + shiftRes.baseYear + ' 年。');
+          el.innerHTML = '<div class="v04-pfx-card">'
+            + '<div class="v04-pfx-tag">' + (isElec ? '⚡ [时序伦理熔断] · HIGH VOLTAGE' : '⚠ [泰拉服务器#0] · MEMORY OVERFLOW') + '</div>'
+            + '<div class="v04-pfx-main">' + (isElec ? '我电死你个萝莉控！' : '时序数据溢出！') + '</div>'
+            + '<div class="v04-pfx-sub">' + detail + '</div>'
+            + '<div class="v04-pfx-cost">' + (isElec ? '惩罚：核心生命 -1（归零即电毙败北）' : '惩罚：精液 -8（数据修复手续费）') + '</div>'
+            + '</div>';
+          el.onclick = () => el.remove();
+          doc.body.appendChild(el);
+          setTimeout(() => { try { if (el.parentNode) el.remove(); } catch (e) {} }, isElec ? 3000 : 2500);
+        } catch (e) {}
+      },
+
+      /** 升级版「出战编组台」：统一管理主战干员与协战席位，实时预览三轴与有效战力 */
+      _openBasePicker() {
+        if (State.busyPhase === 'generating' || State.failed) return;
+        if (this._replayOn()) { this._toast('重玩模式下不可调整出战编组'); return; }
+        if (!this._nodeCanLeave()) {
+          this._toast('作战中已锁定：主目标收服前不可调整主战与协战编组');
+          return;
+        }
+        const doc = this.win && this.win.document;
+        if (!doc) return;
+        const old = doc.getElementById('v04-deploy-ov');
+        if (old) old.remove();
+
+        const renderBody = (modal) => {
+          const v = readVars(this.win);
+          const roster = v['干员编队'] || {};
+          const keys = Object.keys(roster).sort((a, b) => cleanName(a).localeCompare(cleanName(b), 'zh'));
+          if (!keys.length) {
+            const ov = doc.getElementById('v04-deploy-ov');
+            if (ov) ov.remove();
+            this._uiAlert('编队为空，先收编干员后再调整出战编组。', '出战编组台');
+            return;
+          }
+          const baseKey = String((v._探索进程 && v._探索进程.$基底干员) || keys[0] || '');
+          const assists = getActiveAssists(v);
+          const cap = maxAssistSlots(v);
+          const calc = computeV04PoolAndBattle(v, {});
+          const baseOp = roster[baseKey] || {};
+          const bp = baseOp.污染 || {};
+
+          const astChips = assists.map((ak) => '<span class="dp-ast-chip">'
+            + '<img src="' + this._esc(opAva(ak)) + '" alt="">'
+            + '<span>' + this._esc(cleanName(ak)) + '</span>'
+            + '<button type="button" data-dp-rm="' + this._esc(ak) + '" title="撤下协战">✕</button>'
+            + '</span>').join('');
+          let emptySlots = '';
+          for (let i = assists.length; i < cap; i++) emptySlots += '<span class="dp-ast-empty">+ 空协战席</span>';
+
+          const cards = keys.map((k) => {
+            const op = roster[k] || {};
+            const p = op.污染 || {};
+            const isBase = k === baseKey;
+            const isAst = assists.indexOf(k) >= 0;
+            const promoted = !!(op.已晋升 || op.状态 === '活化');
+            const trs = getOperatorTraits(k, op).slice(0, 3);
+            return '<div class="dp-card' + (isBase ? ' is-base' : (isAst ? ' is-ast' : '')) + '">'
+              + '<div class="dp-card-top">'
+              + '<img src="' + this._esc(opAva(k)) + '" alt="">'
+              + '<div style="flex:1;min-width:0">'
+              + '<div class="dp-card-nm">' + this._esc(cleanName(k))
+              + '<span class="v04-badge' + (promoted ? ' gold' : '') + '">' + (promoted ? '活化' : (op.状态 || '侵蚀')) + '</span>'
+              + (isBase ? '<span class="v04-badge gold">主战</span>' : (isAst ? '<span class="v04-badge cyan">协战</span>' : ''))
+              + '</div>'
+              + '<div class="dp-card-nums">去量化 <b>' + this._num(op.去量化 || 5) + '</b> · 未' + this._num(p.未来) + '/过' + this._num(p.过往) + '/现' + this._num(p.现实) + '</div>'
+              + (trs.length ? '<div class="du-traits-mini">' + trs.map((t) => '<em>' + this._esc(t) + '</em>').join('') + '</div>' : '')
+              + '</div></div>'
+              + '<div class="dp-card-acts">'
+              + '<button type="button" class="dp-btn' + (isBase ? ' on-base' : '') + '" data-dp-base="' + this._esc(k) + '"' + (isBase ? ' disabled' : '') + '>'
+              + (isBase ? '◈ 当前主战' : '◈ 设为主战') + '</button>'
+              + '<button type="button" class="dp-btn' + (isAst ? ' on-ast' : '') + '" data-dp-ast="' + this._esc(k) + '"' + (isBase ? ' disabled' : '') + '>'
+              + (isBase ? '提供底盘' : (isAst ? '✓ 撤下协战' : '★ 挂入协战')) + '</button>'
+              + '</div></div>';
+          }).join('');
+
+          modal.innerHTML = '<div class="dp-head">'
+            + '<div class="dp-head-t">◈ 出战编组台 <small>主战提供三轴底盘 · 协战按主/副轴叠加补强与战力</small></div>'
+            + '<button type="button" class="v04-pop-close" id="dp-x" style="font-size:18px">✕</button>'
+            + '</div>'
+            + '<div class="dp-top">'
+            + '<div class="dp-box main-seat">'
+            + '<div class="dp-cap"><span>◈ 主战席（全队底盘）</span><span>去量化 ' + this._num(baseOp.去量化 || 5) + '</span></div>'
+            + '<div class="dp-main-row">'
+            + '<img src="' + this._esc(opAva(baseKey)) + '" alt="">'
+            + '<div><div style="font-weight:700;font-size:14px;color:#fff">' + this._esc(cleanName(baseKey)) + '</div>'
+            + '<div style="font-size:11px;color:#b8cbe4;margin-top:2px">底盘 未' + this._num(bp.未来) + ' / 过' + this._num(bp.过往) + ' / 现' + this._num(bp.现实) + '</div></div>'
+            + '</div></div>'
+            + '<div class="dp-box ast-seat">'
+            + '<div class="dp-cap"><span>★ 协战席</span><span>' + assists.length + ' / ' + cap + '</span></div>'
+            + '<div class="dp-ast-slots">' + astChips + emptySlots + '</div>'
+            + '</div>'
+            + '<div class="dp-box">'
+            + '<div class="dp-cap"><span>◆ 当前长期总池</span><span>实时预览</span></div>'
+            + '<div class="dp-stat-line"><span>有效去量化</span><b>' + this._num(calc.deq) + '</b></div>'
+            + '<div class="dp-stat-line"><span style="white-space:nowrap">未 / 过 / 现</span><b style="white-space:nowrap">' + this._num(calc.longAxes.未来) + ' / ' + this._num(calc.longAxes.过往) + ' / ' + this._num(calc.longAxes.现实) + '</b></div>'
+            + '</div></div>'
+            + '<div class="dp-grid ds-scroll">' + cards + '</div>'
+            + '<div class="dp-foot">'
+            + '<span>提示：作战节点一旦开打将锁死出战席位；如需晋升活化请前往「干员编队」。</span>'
+            + '<button type="button" class="mini-btn gold" id="dp-done">完成编组</button>'
+            + '</div>';
+
+          const closeFn = () => {
+            const ov = doc.getElementById('v04-deploy-ov');
+            if (ov) ov.remove();
+            this._refreshNodeConfirmBase();
+          };
+          const xBtn = modal.querySelector('#dp-x');
+          const dBtn = modal.querySelector('#dp-done');
+          if (xBtn) xBtn.onclick = closeFn;
+          if (dBtn) dBtn.onclick = closeFn;
+          modal.querySelectorAll('[data-dp-base]').forEach((b) => {
+            b.onclick = () => {
+              this._setBaseOperator(b.getAttribute('data-dp-base'));
+              renderBody(modal);
+            };
+          });
+          modal.querySelectorAll('[data-dp-ast]').forEach((b) => {
+            b.onclick = () => {
+              this._toggleAssistOperator(b.getAttribute('data-dp-ast'));
+              renderBody(modal);
+            };
+          });
+          modal.querySelectorAll('[data-dp-rm]').forEach((b) => {
+            b.onclick = () => {
+              this._toggleAssistOperator(b.getAttribute('data-dp-rm'));
+              renderBody(modal);
+            };
+          });
+        };
+
+        const ov = doc.createElement('div');
+        ov.id = 'v04-deploy-ov';
+        ov.onclick = (e) => { if (e.target === ov) { ov.remove(); this._refreshNodeConfirmBase(); } };
+        const modal = doc.createElement('div');
+        modal.id = 'v04-deploy-modal';
+        ov.appendChild(modal);
+        doc.body.appendChild(ov);
+        renderBody(modal);
       },
 
       _setBaseOperator(key) {
@@ -17931,14 +18616,11 @@ Schema = (() => {
 
         let actsHTML = '';
         if (side === 'ally' && !this._replayOn() && State.busyPhase !== 'generating') {
-          const isBase = roleKey === baseKey;
-          const isAst = assists.indexOf(roleKey) >= 0;
-          const cap = maxAssistSlots(v);
-          actsHTML = '<div class="v04-pop-acts">'
-            + (isBase ? '' : '<button type="button" class="v04-act-btn" data-act="set-base">◈ 设为主战</button>')
-            + (isBase ? '' : '<button type="button" class="v04-act-btn' + (isAst ? ' on' : '') + '" data-act="toggle-assist">'
-                + (isAst ? ('✓ 协战中 (' + assists.length + '/' + cap + ')') : ('★ 设为协战 (' + assists.length + '/' + cap + ')')) + '</button>')
-            + '</div>';
+          if (!this._nodeCanLeave()) {
+            actsHTML = '<div class="v04-pop-acts"><button type="button" class="v04-act-btn" disabled style="opacity:.52;cursor:not-allowed">🔒 战时出战编组已锁定</button></div>';
+          } else {
+            actsHTML = '<div class="v04-pop-acts"><button type="button" class="v04-act-btn" data-act="open-deploy">◈ 前往出战编组台调整席位</button></div>';
+          }
         }
 
         const pop = doc.createElement('div');
@@ -17969,12 +18651,9 @@ Schema = (() => {
           btn.onclick = (e) => {
             e.stopPropagation();
             const act = btn.dataset.act;
-            if (act === 'set-base') {
-              this._setBaseOperator(roleKey);
-              this._showPortraitInspect(roleKey, slotEl, true);
-            } else if (act === 'toggle-assist') {
-              this._toggleAssistOperator(roleKey);
-              this._showPortraitInspect(roleKey, slotEl, true);
+            if (act === 'open-deploy') {
+              pop.remove();
+              this._openBasePicker();
             }
           };
         });
@@ -17996,9 +18675,13 @@ Schema = (() => {
         } catch (e) {}
       },
 
-      /** 切换干员协战席位（上限校验 + 实时重算长期池） */
+      /** 切换干员协战席位（战时锁定 + 上限校验 + 实时重算长期池） */
       _toggleAssistOperator(key) {
         if (!key || State.busyPhase === 'generating' || State.failed) return false;
+        if (!this._replayOn() && !this._nodeCanLeave()) {
+          this._toast('作战中已锁定：主目标收服前不可调整协战席位');
+          return false;
+        }
         const v = readVars(this.win);
         const roster = v['干员编队'] || {};
         const baseKey = String((v['_探索进程'] || {}).$基底干员 || '');
@@ -18020,12 +18703,10 @@ Schema = (() => {
         });
         if (already) this._v04ManualUnassigned.add(key);
         else this._v04ManualUnassigned.delete(key);
-        if (State.currentStatus === 'event_node' && !this._nodeCanLeave()) {
-          this._v04RosterChangedInNode = true;
-        }
         this._recomputeLongPool();
         this.refreshStats();
         this._refreshNodeConfirmBase();
+        if (!already && (curAssists.length + 1) >= 3) this._grantMedal('百变编组官');
         this._toast((!already ? '已挂入协战：' : '已撤下协战：') + cleanName(key));
         return true;
       },
@@ -18528,6 +19209,10 @@ Schema = (() => {
           let pCost = ctx.promoteCost;
           if (hasRelicInBag(cds, '人事部考勤打卡机')) pCost = Math.max(1, pCost - 1);
           prog._晋升花费 = promoteSentence(pCost);
+
+          // 开局随机配发 1 块一次性密文板，供玩家在地图确认栏按需贴入节点
+          const initCipher = rollRandomCipher([]);
+          d['$密文板'] = { 持有: initCipher ? [initCipher] : [], 离场计数: 0 };
         });
         this._recomputeLongPool();
         return { 档位: lv, 分队: squad, 备注: notes, ctx, delta };
@@ -18546,6 +19231,7 @@ Schema = (() => {
 
         let effLine = '';
         const tags = [];
+        const mDef = isMedal ? MEDAL_DB[nm] : null;
         if (def) {
           effLine = def.效果 || '';
           tags.push('<em class="cc-tag">' + this._esc(rarity) + '</em>');
@@ -18555,13 +19241,13 @@ Schema = (() => {
           } else if (def.套装 === '王权绝境') {
             const full = hasRelicInBag(cds, '诸王的冠冕') && hasRelicInBag(cds, '国王的新枪');
             tags.push('<em class="cc-tag' + (full ? ' set-on' : '') + '">王权绝境 ' + (full ? '2/2 已激活' : '1/2') + '</em>');
+          } else if (def.套装 === '行政规训') {
+            const full = hasRelicInBag(cds, '移动城市违停罚单') && hasRelicInBag(cds, '人事部保密协议复印件');
+            tags.push('<em class="cc-tag' + (full ? ' set-on' : '') + '">行政规训 ' + (full ? '2/2 已激活' : '1/2') + '</em>');
           }
           const bd = v['$池构成'] || {};
           const hitNote = (bd.relicNotes || []).some((r) => r.名 === nm || (def.套装 && r.名.indexOf(def.套装) >= 0));
           if (hitNote) tags.push('<em class="cc-tag active-on">● 增益生效中</em>');
-          if (nm === '大群交触手') tags.push('<em class="cc-tag world-on">◈ 锚定：海嗣灭世</em>');
-          else if (nm === '白月光') tags.push('<em class="cc-tag world-on">◈ 锚定：炉芯终曲</em>');
-          else if (nm === '我要吃饭') tags.push('<em class="cc-tag world-on">◈ 锚定：源石同化</em>');
         } else if (!isMedal) {
           const val = (c && c.值 != null && c.值 !== '') ? String(c.值) : '';
           const yr = (c && c.年份) ? String(c.年份) : '';
@@ -18574,16 +19260,67 @@ Schema = (() => {
             if (val) tags.push('<em class="cc-tag">值 ' + this._esc(val) + '</em>');
             if (tag) tags.push('<em class="cc-tag">' + this._esc(tag) + '</em>');
           }
-        } else if (c && c.标签) {
-          tags.push('<em class="cc-tag">' + this._esc(String(c.标签)) + '</em>');
+        } else {
+          if (mDef && mDef.稀有) tags.push('<em class="cc-tag set-on">' + this._esc(mDef.稀有) + '</em>');
+          if (c && c.标签) tags.push('<em class="cc-tag">' + this._esc(String(c.标签)) + '</em>');
+          else if (mDef && mDef.标签) tags.push('<em class="cc-tag">' + this._esc(mDef.标签) + '</em>');
         }
 
-        return '<div class="cc-card' + (isMedal ? ' medal' : '') + (rarity ? (' r-' + rarity) : '') + '">'
-          + '<span class="cc-icon" style="background:' + bg + '">' + (isMedal ? '◈' : '◆') + '</span>'
+        const iconChar = isMedal ? ((mDef && mDef.图标) || '◈') : '◆';
+        const medalR = (isMedal && mDef && mDef.稀有) ? (' r-' + mDef.稀有) : '';
+        return '<div class="cc-card' + (isMedal ? ' medal' : '') + (rarity ? (' r-' + rarity) : medalR) + '">'
+          + '<span class="cc-icon" style="background:' + bg + '">' + iconChar + '</span>'
           + '<span class="cc-meta"><span class="cc-nm">' + this._esc(nm) + '</span>'
           + (desc ? '<span class="cc-desc">' + this._esc(desc) + '</span>' : '')
           + (effLine ? '<span class="cc-eff">' + this._esc(effLine) + '</span>' : '')
           + '<span class="cc-foot">' + tags.join('') + '</span></span></div>';
+      },
+
+      /** 升级版收藏品库页：收藏品（长期）+ 一次性密文板（单场贴入）+ 跨局蚀刻章图鉴（含未解锁目标） */
+      _renderCollectPage() {
+        const v = readVars(this.win);
+        const cols = v['收藏品'] || {};
+        const medals = v['蚀刻章'] || {};
+        const cb = (v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
+        const ck = Object.keys(cols);
+        const mk = Object.keys(medals);
+        const lockedMedals = Object.keys(MEDAL_DB).filter((nm) => !hasNamed(medals, nm));
+
+        const cipherCards = cb.map((nm) => {
+          const def = CIPHER_DB[nm];
+          return '<div class="cc-card cipher">'
+            + '<span class="cc-icon" style="background:linear-gradient(135deg,#b57cff,#58359e)">❖</span>'
+            + '<span class="cc-meta"><span class="cc-nm">' + this._esc(nm) + '</span>'
+            + (def ? '<span class="cc-eff">' + this._esc(def.简述) + '</span>' : '')
+            + '<span class="cc-foot"><em class="cc-tag">' + this._esc((def && def.稀有度) || '妙想') + '</em>'
+            + (def && def.标签 ? '<em class="cc-tag">' + this._esc(def.标签) + '</em>' : '')
+            + '<em class="cc-tag active-on">出发前可选贴入 · 单场生效</em></span></span></div>';
+        }).join('');
+
+        const lockedCards = lockedMedals.map((nm) => {
+          const def = MEDAL_DB[nm];
+          return '<div class="cc-card medal medal-locked">'
+            + '<span class="cc-icon" style="background:rgba(120,140,170,.35)">?</span>'
+            + '<span class="cc-meta"><span class="cc-nm">' + this._esc(nm) + '</span>'
+            + '<span class="cc-desc">' + this._esc(def.描述) + '</span>'
+            + '<span class="cc-foot"><em class="cc-tag">' + this._esc(def.标签) + '</em><em class="cc-tag">未解锁</em></span></span></div>';
+        }).join('');
+
+        const body = '<div class="pg-sec">🧺 收藏品（本局常驻 · ' + ck.length + ' 件）</div>'
+          + (ck.length
+            ? '<div class="cc-grid">' + ck.map((nm) => this._colCardHTML(nm, cols[nm] || {}, false)).join('') + '</div>'
+            : '<div class="pg-empty">本局暂无收藏品。</div>')
+          + '<div class="pg-sec">📜 密文板（本局一次性 · 出发前往节点前按需贴入 · ' + cb.length + '/6 块）</div>'
+          + (cb.length
+            ? '<div class="cc-grid">' + cipherCards + '</div>'
+            : '<div class="pg-empty">当前未持有密文板（通过作战、安全屋或险路恶敌获取）。</div>')
+          + '<div class="pg-sec">◈ 蚀刻章（跨局永久保留 · 已解锁 ' + mk.length + ' 枚）</div>'
+          + '<div class="cc-grid">'
+          + mk.map((nm) => this._colCardHTML(nm, medals[nm] || {}, true)).join('')
+          + lockedCards
+          + '</div>';
+        this._openPage(this._pageHeadHTML('◆ 收藏品库', '收藏品 ' + ck.length + ' 件　密文板 ' + cb.length + ' 块　蚀刻章 ' + mk.length + ' 枚', '')
+          + '<div class="pg-body"><div class="pg-main ds-scroll">' + body + '</div></div>');
       },
 
       /** 升级版干员宽卡：叠加「主战 / ★协战」角标与特质微胶囊 */
@@ -18645,15 +19382,11 @@ Schema = (() => {
         const promoted = !!(op.已晋升 || op.状态 === '活化');
 
         const seatHTML = (!isSpec && source === '干员编队' && !this._replayOn())
-          ? '<div style="margin:6px 0 8px;padding:7px 9px;background:rgba(255,255,255,.04);border-radius:7px;font-size:11.5px">'
-            + '<div style="color:#9fb6d6;margin-bottom:5px">作战席位　'
+          ? '<div style="margin:6px 0 8px;padding:7px 9px;background:rgba(255,255,255,.04);border-radius:4px;font-size:11.5px;border-left:2px solid ' + (isBase ? '#ffd25c' : (isAst ? '#5ac8ff' : 'rgba(140,175,230,.3)')) + '">'
+            + '<div style="color:#9fb6d6">出战席位：'
             + (isBase ? '<b style="color:#ffd875">当前主战（提供全队三轴底盘）</b>'
               : (isAst ? '<b style="color:#8ef2f8">协战席已挂载（' + assists.length + '/' + cap + '）</b>'
-                : '待命（活化协战：主轴+30%/副轴+10%/战力+1.5；侵蚀减半）')) + '</div>'
-            + (isBase ? '' : '<div style="display:flex;gap:6px">'
-                + '<button type="button" class="mini-btn gold" data-dt-base="' + this._esc(k) + '">◈ 设为主战</button>'
-                + '<button type="button" class="mini-btn ' + (isAst ? 'gold' : 'gray') + '" data-dt-ast="' + this._esc(k) + '">'
-                + (isAst ? '✓ 撤下协战' : ('★ 挂入协战 (' + assists.length + '/' + cap + ')')) + '</button></div>')
+                : '待命中（请通过顶栏「主战干员」出战编组台配置主战/协战）')) + '</div>'
             + '</div>'
           : '';
 
@@ -18719,16 +19452,6 @@ Schema = (() => {
           side.querySelectorAll('.dt-tab').forEach((t) => {
             t.onclick = () => { selMode = t.dataset.m === 'narr' ? 'narr' : 'num'; paintSide(); };
           });
-          const bBase = side.querySelector('[data-dt-base]');
-          if (bBase) bBase.onclick = () => {
-            this._setBaseOperator(bBase.getAttribute('data-dt-base'));
-            this._renderOpBrowser(source);
-          };
-          const bAst = side.querySelector('[data-dt-ast]');
-          if (bAst) bAst.onclick = () => {
-            this._toggleAssistOperator(bAst.getAttribute('data-dt-ast'));
-            this._renderOpBrowser(source);
-          };
         };
         const paintSide = () => { side.innerHTML = this._opDetailHTML(selKey, source, selMode); bindSideActions(); };
         pg.querySelectorAll('#pg-main .du-card').forEach((card) => {
@@ -18825,15 +19548,15 @@ Schema = (() => {
         const allCarried = !!(preset && preset.__allCarried);
         const wouldBeName = allCarried ? String(preset.name || '') : '';
         const basePreset = allCarried ? null : (preset ? JSON.parse(JSON.stringify(preset)) : null);
-        const year = rollPersonYear(basePreset ? basePreset.name : '');
 
-        const snap = { pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0, basePreset, baseYear: year, shiftSteps: 0, year, allCarried, wouldBeName, hiddenEv };
+        // 盲押机制：地图确认栏阶段不提前揭露原定年份，真正出发进场时再掷出 baseYear 并按目标分段区间结算拨动结果
+        const snap = { pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0, basePreset, shiftSteps: 0, ciphers: [], allCarried, wouldBeName, hiddenEv };
         if (!this._v04NodePreviews) this._v04NodePreviews = {};
         this._v04NodePreviews[pKey] = snap;
         return snap;
       },
 
-      /** 确认栏 HTML：整合「主战+协战速览」与「所知纪元观测 & 限次拨动时序（回拨免费退款，出发结算所知）」 */
+      /** 确认栏 HTML：整合「主战+协战速览」「盲押 3 年时序拨动」「一次性密文板宣告」 */
       _nodeConfirmHTML(type, colIdx, nodeIdx) {
         const t = String(type || '');
         const combat = isCombatNodeType(t);
@@ -18846,64 +19569,68 @@ Schema = (() => {
 
         let assistBar = '';
         if (combat) {
-          assistBar = '<div class="nc-assists">'
+          assistBar = '<div class="nc-assists" id="nc-assists" title="点击打开出战编组台配置主战与协战">'
             + '<span>协战 (' + assists.length + '/' + cap + ')</span>'
             + (assists.length
               ? assists.map((k) => '<img src="' + this._esc(opAva(k)) + '" title="' + this._esc(k) + '" alt="">').join('')
-              : '<span style="color:#6f829e">未挂载（可在干员编队中设置）</span>')
+              : '<span style="color:#6f829e">未挂载 · 点此前往编组台</span>')
             + '</div>';
         }
 
         let eraBox = '';
+        let cipherBox = '';
         if (t !== '安全屋' && t !== '诡意行商') {
           const snap = this._ensureNodePreview(t, colIdx || 0, nodeIdx || 0);
-          const baseYr = Number(snap.baseYear != null ? snap.baseYear : snap.year) || 1094;
           const steps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
-          const yr = Math.max(1075, Math.min(1115, baseYr + steps * 6));
-          snap.baseYear = baseYr;
           snap.shiftSteps = steps;
-          snap.year = yr;
+          if (!Array.isArray(snap.ciphers)) snap.ciphers = [];
           const pendingCost = Math.abs(steps);
+          const targetNm = (snap.basePreset && snap.basePreset.name) ? snap.basePreset.name : '';
 
-          const calcPreview = computeV04PoolAndBattle(v, { yearOverride: yr });
-          const axP = calcPreview.nodeAxes;
-          const revealYear = known >= 1;
-          const revealTraits = known >= 3 && snap.basePreset && snap.basePreset.name;
-          const trList = revealTraits ? getOperatorTraits(snap.basePreset.name, null) : [];
-          const hitTags = [];
-          if (revealYear) {
-            (calcPreview.applied || []).forEach((ap) => {
-              const nm = ap && (ap.名 || ap.name);
-              if (!nm) return;
-              const tp = ap.类型 || ap.axis || '';
-              const val = ap.值 != null ? ap.值 : ap.delta;
-              const valStr = typeof val === 'number' ? (val >= 0 ? ('+' + val) : String(val)) : String(val || '');
-              hitTags.push(nm + (tp || valStr ? (' (' + tp + (valStr ? (' ' + valStr) : '') + ')') : ''));
-            });
-          }
-          const disBack = (steps <= -2 || yr <= 1075) ? ' disabled' : '';
-          const disFwd = (steps >= 2 || yr >= 1115) ? ' disabled' : '';
-          const backLbl = steps > 0 ? '◂ 回拨 -6年 (退还所知)' : '◂ 溯往 -6年 (所知+1)';
-          const fwdLbl = steps < 0 ? '▸ 回拨 +6年 (退还所知)' : '▸ 跃迁 +6年 (所知+1)';
+          const revealRisk = known >= 1;
+          const revealTraits = known >= 3 && !!targetNm;
+          const trList = revealTraits ? getOperatorTraits(targetNm, null) : [];
+          const riskTxt = revealRisk ? eraRiskLabel(targetNm) : '所知 ≥ 1 可探明时序风险';
+
+          const disBack = (steps <= -2) ? ' disabled' : '';
+          const disFwd = (steps >= 2) ? ' disabled' : '';
+          const backLbl = steps > 0 ? '◂ 回拨 -3年 (退还所知)' : '◂ 溯往 -3年 (所知+1)';
+          const fwdLbl = steps < 0 ? '▸ 回拨 +3年 (退还所知)' : '▸ 跃迁 +3年 (所知+1)';
           const shiftNote = pendingCost > 0
-            ? '<div class="nc-era-traits" style="color:#ffd875">待生效偏移：' + (steps > 0 ? '+' : '') + (steps * 6) + '年（出发结算 所知 +' + pendingCost + ' · 限 2 档，回拨自动退还）</div>'
-            : '<div class="nc-era-tag" style="margin-top:3px">每节点限拨 ±2 档（±12年），出发时结算所知，未出发前可自由回拨退还</div>';
+            ? '<div class="nc-era-traits" style="color:#ffd875">盲押预约：' + (steps > 0 ? '+' : '') + (steps * 3) + '年（出发结算 所知 +' + pendingCost + ' · 越界将拒改回滚并惩罚）</div>'
+            : '<div class="nc-era-tag" style="margin-top:3px">每档 3 年，限 ±2 档（±6年）；出发后按目标真实年代判定，押早越界扣生命、押晚越界扣精液</div>';
 
           eraBox = '<div class="nc-era-box" id="nc-era-box">'
             + '<div class="nc-era-top">'
-            + '<span class="nc-era-yr">' + (revealYear ? ('泰拉历 ' + yr + ' 年') : '纪元迷雾 · 年份未明') + '</span>'
-            + '<span class="nc-era-tag">' + (revealYear ? eraLabelOfYear(yr) : '所知 ≥ 1 可观测') + '</span>'
+            + '<span class="nc-era-yr">' + (pendingCost > 0 ? ('盲押时序 · ' + (steps > 0 ? '+' : '') + (steps * 3) + ' 年') : '纪元迷雾 · 盲押时序') + '</span>'
+            + '<span class="nc-era-tag">' + (revealRisk ? '已探查区间特征' : '未观测') + '</span>'
             + '</div>'
+            + '<div class="nc-era-axes" style="color:' + (revealRisk ? '#9fd8ff' : '#859ab8') + '">' + this._esc(riskTxt) + '</div>'
             + (revealTraits && trList.length ? '<div class="nc-era-traits">目标气息：' + this._esc(trList.join(' · ')) + '</div>' : '')
-            + (revealYear
-              ? '<div class="nc-era-axes">预计节点三轴：未 <b>' + this._num(axP.未来) + '</b> / 过 <b>' + this._num(axP.过往) + '</b> / 现 <b>' + this._num(axP.现实) + '</b></div>'
-              : '')
-            + (hitTags.length ? '<div class="nc-era-hit">✦ 纪元共鸣：' + this._esc(hitTags.slice(0, 2).join(' · ')) + '</div>' : '')
             + shiftNote
             + '<div class="nc-shift-row">'
             + '<button type="button" class="nc-shift-btn" data-shift="-1"' + disBack + '>' + backLbl + '</button>'
             + '<button type="button" class="nc-shift-btn" data-shift="1"' + disFwd + '>' + fwdLbl + '</button>'
             + '</div></div>';
+
+          // 一次性密文板宣告区（持有至少 1 块时展示，点击切换贴入本场）
+          const ownedCiphers = (v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
+          if (ownedCiphers.length) {
+            const cCap = maxCipherSlots(v);
+            // 过滤掉已不在手头的历史勾选
+            snap.ciphers = snap.ciphers.filter((nm) => ownedCiphers.indexOf(nm) >= 0).slice(0, cCap);
+            const pills = ownedCiphers.map((nm) => {
+              const def = CIPHER_DB[nm];
+              const on = snap.ciphers.indexOf(nm) >= 0;
+              const shortNm = nm.replace(/^密文·/, '');
+              return '<button type="button" class="nc-cipher-pill' + (on ? ' on' : '') + '" data-cipher="' + this._esc(nm) + '" title="' + this._esc((def && def.简述) || nm) + '">'
+                + (on ? '✦ ' : '◇ ') + this._esc(shortNm) + '</button>';
+            }).join('');
+            cipherBox = '<div class="nc-cipher-box" id="nc-cipher-box">'
+              + '<div class="nc-cipher-top"><span>📜 密文板宣告（单场消耗）</span><span>' + snap.ciphers.length + ' / ' + cCap + '</span></div>'
+              + '<div class="nc-cipher-list">' + pills + '</div>'
+              + '</div>';
+          }
         }
 
         return '<div class="nc-head">'
@@ -18913,20 +19640,32 @@ Schema = (() => {
           + (combat ? (this._nodeBaseBoxHTML() + assistBar)
             : (info ? '<div class="nc-info"><span class="nc-info-tag">INFO</span><span>' + this._esc(info) + '</span></div>' : ''))
           + eraBox
+          + cipherBox
           + '<span class="nc-spacer"></span>'
           + '<button class="nc-go" id="nc-go" type="button">出发前往<i>READY TO</i></button>';
       },
 
+      /** 同步刷新确认栏里的主战与协战条（编组台关闭后即刻生效） */
+      _refreshNodeConfirmBase() {
+        try {
+          const el = this.win.document.getElementById('node-confirm');
+          if (!el || !State.nodeConfirm) return;
+          const { type, col, idx } = State.nodeConfirm;
+          el.innerHTML = this._nodeConfirmHTML(type, col, idx);
+          this._bindNodeConfirmEvents(el, type, col, idx);
+        } catch (e) {}
+      },
+
       _openNodeConfirm(type, colIdx, nodeIdx) {
         this._closeNodeConfirm(true);
-        // 每次新打开确认栏先将未出发节点的待生效偏移归零（防止遗留未结账偏移）
+        // 每次新打开确认栏先将未出发节点的待生效偏移与密文勾选归零（防止遗留未结账偏移）
         try {
           if (this._v04NodePreviews) {
             Object.keys(this._v04NodePreviews).forEach((k) => {
               const s = this._v04NodePreviews[k];
-              if (s && s.shiftSteps) {
+              if (s) {
                 s.shiftSteps = 0;
-                if (s.baseYear != null) s.year = s.baseYear;
+                s.ciphers = [];
               }
             });
           }
@@ -18946,6 +19685,8 @@ Schema = (() => {
         if (go) go.onclick = (e) => { e.stopPropagation(); this._confirmEnterNode(); };
         const bx = el.querySelector('#nc-base');
         if (bx) bx.onclick = (e) => { e.stopPropagation(); try { this._openBasePicker(); } catch (err) {} };
+        const axBar = el.querySelector('#nc-assists');
+        if (axBar) axBar.onclick = (e) => { e.stopPropagation(); try { this._openBasePicker(); } catch (err) {} };
         el.querySelectorAll('[data-shift]').forEach((btn) => {
           btn.onclick = (e) => {
             e.stopPropagation();
@@ -18955,28 +19696,46 @@ Schema = (() => {
             const snap = this._ensureNodePreview(type, colIdx, nodeIdx);
             const oldSteps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
             const nextSteps = Math.max(-2, Math.min(2, oldSteps + stepDelta));
-            const baseYr = Number(snap.baseYear != null ? snap.baseYear : snap.year) || 1094;
-            const oldYr = Number(snap.year) || baseYr;
-            const nextYr = Math.max(1075, Math.min(1115, baseYr + nextSteps * 6));
-            if (nextSteps === oldSteps || nextYr === oldYr) {
-              this._toast('已触及该节点可拨动的时序限额（±2 档）');
+            if (nextSteps === oldSteps) {
+              this._toast('已触及单节点盲押限额（±2 档 / ±6 年）');
               return;
             }
             const isRefund = Math.abs(nextSteps) < Math.abs(oldSteps);
             snap.shiftSteps = nextSteps;
-            snap.year = nextYr;
             el.innerHTML = this._nodeConfirmHTML(type, colIdx, nodeIdx);
             this._bindNodeConfirmEvents(el, type, colIdx, nodeIdx);
-            const knNow = Math.trunc(Number((readVars(this.win)['玩家资源'] || {}).所知) || 0);
-            const yrHint = knNow >= 1 ? (' ' + nextYr + ' 年') : (' ' + (nextSteps > 0 ? '+' : '') + (nextSteps * 6) + '年');
+            const yrTxt = nextSteps === 0 ? '原定时序' : ((nextSteps > 0 ? '+' : '') + (nextSteps * 3) + ' 年');
             this._toast(isRefund
-              ? ('已回拨至' + yrHint + '，退还 1 点待结所知（出发待付：' + Math.abs(nextSteps) + '）')
-              : ('已预约拨动至' + yrHint + '（出发时结算 所知 +' + Math.abs(nextSteps) + '）'));
+              ? ('已回拨至 ' + yrTxt + '，退还 1 点待结所知（出发待付：' + Math.abs(nextSteps) + '）')
+              : ('已预约盲押 ' + yrTxt + '（出发时按目标真实年代结算，所知 +' + Math.abs(nextSteps) + '）'));
+          };
+        });
+        el.querySelectorAll('[data-cipher]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            if (State.busyPhase === 'generating' || State.failed) return;
+            const nm = btn.getAttribute('data-cipher');
+            if (!nm) return;
+            const snap = this._ensureNodePreview(type, colIdx, nodeIdx);
+            if (!Array.isArray(snap.ciphers)) snap.ciphers = [];
+            const idxC = snap.ciphers.indexOf(nm);
+            const cCap = maxCipherSlots(readVars(this.win));
+            if (idxC >= 0) {
+              snap.ciphers.splice(idxC, 1);
+            } else {
+              if (snap.ciphers.length >= cCap) {
+                this._toast('本场最多贴入 ' + cCap + ' 块密文板（行政规训 2 件套可扩至 3 块）');
+                return;
+              }
+              snap.ciphers.push(nm);
+            }
+            el.innerHTML = this._nodeConfirmHTML(type, colIdx, nodeIdx);
+            this._bindNodeConfirmEvents(el, type, colIdx, nodeIdx);
           };
         });
       },
 
-      /** 升级版进节点：消费预览切片 + 家电联姻跨时空互召 + 战术提案 + 奇物候选注入 */
+      /** 升级版进节点：盲押 3 年真实判定 + 越界惩罚特效/回滚/电毙判定 + 密文板消耗 + 家电联姻互召 */
       _enterNode(type, colIdx, nodeIdx) {
         if (State.busyPhase === 'generating' || State.failed) return;
         try {
@@ -19002,7 +19761,8 @@ Schema = (() => {
         const snap = this._ensureNodePreview(type, col, seq);
         if (this._v04NodePreviews) delete this._v04NodePreviews[snap.pKey];
         // 仅在真正出发进入节点时，一次性结算最终待生效的时序拨动所知代价（彻底杜绝确认栏来回刷所知）
-        const shiftCost = Math.min(2, Math.abs(Math.trunc(Number(snap.shiftSteps) || 0)));
+        const shiftSteps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
+        const shiftCost = Math.abs(shiftSteps);
         if (shiftCost > 0) {
           writeVars(this.win, (d) => {
             const r = d['玩家资源'] = d['玩家资源'] || {};
@@ -19013,8 +19773,92 @@ Schema = (() => {
         const hiddenEv = snap.hiddenEv;
         const allCarried = !!snap.allCarried;
         const wouldBeName = snap.wouldBeName || '';
-        const year = Number(snap.year) || 1094;
         let preset = snap.basePreset ? JSON.parse(JSON.stringify(snap.basePreset)) : null;
+
+        // 真正进场时才掷出该角色的“原定时间点”，再按角色真实分段年代检验盲押是否成功/跨段/越界
+        const targetNmForEra = (preset && preset.name) ? preset.name : '';
+        const baseYear = (typeof TUTORIAL_MODE !== 'undefined' && TUTORIAL_MODE)
+          ? 1098
+          : rollPersonYear(targetNmForEra);
+        const shiftRes = (type !== '安全屋' && type !== '诡意行商')
+          ? resolveTimeShift(targetNmForEra, baseYear, shiftSteps)
+          : { baseYear, targetYear: baseYear, finalYear: baseYear, status: 'none', penalty: null };
+
+        const year = Number(shiftRes.finalYear) || baseYear;
+        const shiftSucceeded = shiftRes.status === 'ok' || shiftRes.status === 'segment_jump';
+        let timeShiftNote = '';
+
+        if (shiftRes.status === 'segment_jump') {
+          this._toast('时序跨段折跃 → 泰拉历 ' + year + ' 年（多段角色无损跳变）');
+          this._grantMedal('跨段折跃者');
+          timeShiftNote = '\n（时序拨动触发跨段折跃：未发生溢出，节点锁定至泰拉历 ' + year + ' 年。）';
+        } else if (shiftRes.status === 'overflow_early') {
+          this._playTimePenaltyFX('electric', shiftRes, targetNmForEra);
+          let hpAfter = 1;
+          writeVars(this.win, (d) => {
+            const r = d['玩家资源'] = d['玩家资源'] || {};
+            r.核心生命 = Math.max(0, (Number(r.核心生命) || 0) - 1);
+            hpAfter = r.核心生命;
+          });
+          this._grantMedal('高压防萝莉控测试员');
+          this.refreshStats();
+          if (hpAfter <= 0) {
+            this._enterFailedState();
+            try {
+              const fb = this.win.document.getElementById('fail-banner');
+              if (fb) {
+                const tEl = fb.querySelector('.fb-title');
+                const sEl = fb.querySelector('.fb-sub');
+                if (tEl) tEl.textContent = '⚡ 本局已失败 · 时序伦理熔断';
+                if (sEl) sEl.innerHTML = '我电死你个萝莉控！<br>盲押时间跌破<' + this._esc(cleanName(targetNmForEra || '目标')) + '>最早年代下限，核心生命归零当场电毙。';
+              }
+            } catch (e) {}
+            return;
+          }
+          timeShiftNote = '\n【时序伦理熔断】盲押往昔跌破目标最早年代下限（触发高压防萝莉控电击，核心生命已 -1，前端已扣费勿重扣；修改已被拒绝并强制回滚至原定 ' + year + ' 年）。';
+        } else if (shiftRes.status === 'overflow_late') {
+          this._playTimePenaltyFX('overflow', shiftRes, targetNmForEra);
+          let lostM = 0;
+          writeVars(this.win, (d) => {
+            const r = d['玩家资源'] = d['玩家资源'] || {};
+            const curM = Number(r.精液) || 0;
+            lostM = Math.min(curM, 8);
+            r.精液 = curM - lostM;
+          });
+          this._grantMedal('服务器内存溢出');
+          this.refreshStats();
+          timeShiftNote = '\n【泰拉服务器#0 数据溢出】盲押未来超出目标年代上限（扣除 ' + lostM + ' 精液修复费，前端已扣费勿重扣；修改已被拒绝并强制回滚至原定 ' + year + ' 年）。';
+        }
+
+        // 消费玩家在地图确认栏勾选的一次性密文板
+        const plantedCiphers = [];
+        let cipherRefundNote = '';
+        if (type !== '安全屋' && type !== '诡意行商' && Array.isArray(snap.ciphers) && snap.ciphers.length) {
+          const vPreC = readVars(this.win);
+          const cCap = maxCipherSlots(vPreC);
+          const cdsPreC = vPreC['收藏品'] || {};
+          const hasAdminSet = hasRelicInBag(cdsPreC, '移动城市违停罚单') && hasRelicInBag(cdsPreC, '人事部保密协议复印件');
+          writeVars(this.win, (d) => {
+            const cb = d['$密文板'] = (d['$密文板'] && typeof d['$密文板'] === 'object') ? d['$密文板'] : { 持有: [], 离场计数: 0 };
+            const bag = Array.isArray(cb.持有) ? cb.持有.slice() : [];
+            snap.ciphers.slice(0, cCap).forEach((nm) => {
+              const i = bag.indexOf(nm);
+              if (i >= 0) {
+                bag.splice(i, 1);
+                plantedCiphers.push(nm);
+              }
+            });
+            cb.持有 = bag;
+            if (hasAdminSet && plantedCiphers.length > 0) {
+              const r = d['玩家资源'] = d['玩家资源'] || {};
+              const gain = plantedCiphers.length * 4;
+              r.精液 = (Number(r.精液) || 0) + gain;
+              cipherRefundNote = '\n（《行政规训》2 件套生效：消耗 ' + plantedCiphers.length + ' 块密文板，自动返还精液 +' + gain + '，前端已入账。）';
+            }
+          });
+          if (plantedCiphers.length >= 2) this._grantMedal('密文宣告者');
+        }
+
         if (preset && !(typeof TUTORIAL_MODE !== 'undefined' && TUTORIAL_MODE)) {
           preset = applyYouthWeakness(preset, preset.name || '', year);
         }
@@ -19080,6 +19924,7 @@ Schema = (() => {
                 op.特质 = getOperatorTraits(summonWho, op);
               });
               try { this._syncPresence(this.win, [summonWho]); } catch (e) {}
+              this._grantMedal('排期婚庆司仪');
               marriageSummonNote = '\n【奇物联动·排期联姻】《滚筒洗衣机》与《大功率吹风机》共鸣生效：<' + summonWho + '>已跨时空直接作为你的新婚活化协战干员入队并抵达现场（前端已将其写入 干员编队，本回复中请为她补齐外貌与色情设定细节，并与在场的另一位猎手展开“素未谋面却已共同完婚”的反差互动）。';
             }
           }
@@ -19112,10 +19957,15 @@ Schema = (() => {
         writeVars(this.win, (d) => {
           const sl = d['$切片'] = d['$切片'] || {};
           sl.$上一节点年份 = prevYear;
+          sl.$拨动成功 = shiftSucceeded;
+          sl.$本场密文 = plantedCiphers;
           sl.$候选奇物 = relicOffers.map((r) => r.name);
           const a = d['行动'] = d['行动'] || {};
           a.额外探索 = false; a.原定目标 = '';
         });
+        if (prevYear > 0 && year < prevYear && hasRelicInBag(readVars(this.win)['收藏品'] || {}, '逆时序车票')) {
+          this._grantMedal('逆流旅人');
+        }
 
         this._recomputeLongPool();
         const vv = readVars(this.win);
@@ -19199,6 +20049,8 @@ Schema = (() => {
           ? (pendingNote ? pendingNote + '\n' : '') + this._sys('你进入了<普瑞赛斯>的诡意行商节点（' + nodeId + '）。' + shopOffersTxt + noviceTxt + startFixTxt + tail)
           : (pendingNote ? pendingNote + '\n' : '') + this._sys('你携带着' + (base ? ('<' + entryName + '>') : '（孤身）') + assistTxt + '，进入「' + type + '」（' + nodeId + '）。'
             + (encounter ? '\n此间遭遇了 ' + year + ' 年的<' + encounter.name + '>。' : '')
+            + timeShiftNote
+            + cipherRefundNote
             + safehouseAutoHealNote
             + marriageSummonNote
             + shopOffersTxt
@@ -19294,7 +20146,44 @@ Schema = (() => {
                 bonusNotes.push('《萨卡兹祖传欠条》抵债：精液 +10');
               }
             }
+            // 密文·公开处刑绩效考评：作战胜后额外 +8 精液
+            const curCiphers = Array.isArray((d['$切片'] || {}).$本场密文) ? d['$切片'].$本场密文 : [];
+            if (isCombatLeave && curCiphers.indexOf('密文·公开处刑绩效考评') >= 0) {
+              r.精液 = (Number(r.精液) || 0) + 8;
+              bonusNotes.push('《密文·公开处刑绩效考评》年终奖：精液 +8');
+            }
+            // 密文板补给掉落（持有上限 6 块）
+            const cb = d['$密文板'] = (d['$密文板'] && typeof d['$密文板'] === 'object') ? d['$密文板'] : { 持有: [], 离场计数: 0 };
+            if (!Array.isArray(cb.持有)) cb.持有 = [];
+            cb.离场计数 = (Number(cb.离场计数) || 0) + 1;
+            const addCipher = (reason) => {
+              if (cb.持有.length >= 6) return;
+              const nc = rollRandomCipher(cb.持有);
+              if (nc) {
+                cb.持有.push(nc);
+                bonusNotes.push(reason + '获赠密文板「' + nc + '」');
+              }
+            };
+            if (typeLabel === '险路恶敌' || typeLabel === '安全屋') {
+              addCipher(typeLabel + '补给');
+            } else if (typeLabel === '作战' || typeLabel === '紧急作战') {
+              const prob = hasRelicInBag(cdsNow, '公招保底凭证') ? 0.65 : 0.35;
+              if (Math.random() < prob) addCipher('战后搜寻');
+            }
+            if (hasRelicInBag(cdsNow, '罗德岛工牌挂绳') && cb.离场计数 % 2 === 0) {
+              addCipher('《罗德岛工牌挂绳》');
+            }
           });
+          // 离场蚀刻章检查
+          const vPostL = readVars(this.win);
+          const hpNow = Number((vPostL['玩家资源'] || {}).核心生命) || 0;
+          const monNow = Number((vPostL['玩家资源'] || {}).精液) || 0;
+          if (isCombatLeave && hasRelicInBag(cdsNow, '诸王的冠冕') && hasRelicInBag(cdsNow, '国王的新枪') && hpNow <= 2) {
+            this._grantMedal('王权绝境');
+          }
+          if (typeLabel === '险路恶敌' && hpNow === 1) this._grantMedal('刀尖舔血');
+          if (monNow >= 80) this._grantMedal('资信大亨');
+          if (getActiveAssists(vPostL).length >= 3) this._grantMedal('百变编组官');
           if (bonusNotes.length) {
             State.pendingLeaveNote = (State.pendingLeaveNote ? State.pendingLeaveNote + '\n' : '')
               + this._sys('离场结算（前端已自动入账，无需重复修改资源）：' + bonusNotes.join('；') + '。');
@@ -19341,6 +20230,7 @@ Schema = (() => {
               try { Tut.onGameCleared(); } catch (e) {}
             }
           });
+          this._grantMedal('初抵终局');
           this.refreshStats();
           this._uiAlert('🎉 通关完成！' + archived + ' 名活化干员已归入永久标本库（时间线 #' + runTid + '）。', '终局归档');
           this.switchView('out_of_game');
@@ -19414,6 +20304,7 @@ Schema = (() => {
                   sl.$强袭 = useOd;
                   sl.$破防档 = bt.breakTier;
                 });
+                if (bt.breakTier === 2) this._grantMedal('超额崩坏大师');
                 const tierDesc = bt.breakTier === 2
                   ? '【超额崩坏】深层常识重构生效（敌方有效量化压制至 ' + bt.eq + '，有效痴愚削至 ' + bt.folly + '）'
                   : (bt.breakTier === 1
@@ -19599,19 +20490,20 @@ Schema = (() => {
     },
 
     inspect() {
-      return '<h4>快捷检视与席位</h4>' + this._list([
-        '<b>舞台立绘</b>：悬停或点击弹出<b>战术状态卡</b>（查看三轴抗性、特质、生效烙印，并可一键设为主战/协战）',
-        '<b>三轴雷达</b>：悬停或点击弹出<b>四区数值构成表</b>（主战底盘 / 协战支援 / 层间沉淀 / 奇物加成）',
-        '<b>协战席位</b>：编队非主战干员可挂入协战席，按比例汇入三轴与战力支援',
+      return '<h4>快捷检视与编组台</h4>' + this._list([
+        '<b>舞台立绘</b>：悬停或点击弹出<b>战术状态卡</b>（查看三轴抗性、特质、生效烙印；非作战期可直达出战编组台）',
+        '<b>三轴雷达</b>：悬停或点击弹出<b>四区数值构成表</b>（主战底盘 / 协战支援 / 层间沉淀 / 奇物与密文加成）',
+        '<b>出战编组台</b>：顶栏「主战干员」统一管理主战席与协战席；<b>作战中主目标收服前全面锁定</b>',
       ]);
     },
 
     eraShift() {
-      return '<h4>所知观测与时序拨动</h4>' + this._kv([
-        ['所知 ≥ 1', '确认栏显示目标节点具体年份与所属纪元'],
-        ['所知 ≥ 3', '额外感知目标携带的角色特质标签'],
-        ['溯往 / 跃迁', '拨动节点年份 ±6 年（代价：所知 +1）'],
-      ]) + '<div class="tut-note">拨动年份可主动触发纪元锚点奇物与《逆时序车票》等跨时代加成。</div>';
+      return '<h4>盲押时序拨动与密文板</h4>' + this._kv([
+        ['所知观测', '所知 ≥ 1 探明区间风险特征；所知 ≥ 3 额外感知目标特质（不剧透原年份）'],
+        ['盲押 ±3/6年', '每档 3 年（限 ±2 档），出发前可免费回拨退还所知；进场按目标真实年代结算'],
+        ['越界惩罚', '押早跌破下限扣 1 生命（拒改回滚）；押晚超上限扣 8 精液；多段角色跨段无损跳变'],
+        ['密文板宣告', '出发前可选贴 1~2 块一次性高反差密文（行政规训套可贴 3 块），单场生效即消耗'],
+      ]) + '<div class="tut-note">长生种区间极宽容错高；极窄单点角色敢拨即必炸，请先观测风险再下手。</div>';
     },
 
     send() {
@@ -19699,11 +20591,11 @@ Schema = (() => {
     { jt: '编组阶段：主战干员', f: '#prep-spec',
       act: function () { State.pendingSquad = '后勤分队'; const b = this.$$('#sq-next'); if (b) b.click(); },
       tb: '第二步选定<b>主战干员</b>，其三轴数值将作为全队初始底盘。<br>'
-        + '可通过「🎲 抽一名干员」随机征召，或从「🫙 标本库」调遣历次通关归档的活化干员。探索途中可随时在顶栏或编队页更换主战人选。',
+        + '可通过「🎲 抽一名干员」随机征召，或从「🫙 标本库」调遣历次通关归档的活化干员。探索途中通过顶栏<b>「主战干员」</b>进入<b>出战编组台</b>统一调整主战与协战席位（「干员编队」专用于检视档案与晋升）。',
       p: '<h4>底盘与支援</h4>' + TutPanel._list([
         '主战干员：100% 提供三轴基础底盘',
         '协战干员：按阶段提供主轴/副轴与战力加成',
-        '探索全程均可自由轮换席位',
+        '非战斗期可随时在出战编组台调整；开打后锁定',
       ]) },
 
     { jt: '整备完成与出发', f: '#prep-start',
@@ -19734,11 +20626,11 @@ Schema = (() => {
         + '点击任意可用节点将滑出右侧<b>战术确认栏</b>，再次确认后方可正式进场。',
       p: TutPanel.nodes() },
 
-    { jt: '确认栏：纪元观测与时序拨动', f: '#node-confirm',
+    { jt: '确认栏：盲押时序与密文板宣告', f: '#node-confirm',
       act: function () { const n = this.$$('.map-node:not(.locked):not(.passed)'); if (n) n.click(); },
-      tb: '右侧确认栏整合了出战席位速览与<b>纪元时序观测</b>：<br>'
-        + '· <b>所知 ≥ 1</b> 揭示节点年份与纪元；<b>所知 ≥ 3</b> 额外感知目标携带的<b>特质标签</b>。<br>'
-        + '· 点击<b>「溯往 -6年 / 跃迁 +6年」</b>可主动拨动该节点时序（代价：所知 +1），借此对齐纪元奇物的对撞年份。',
+      tb: '右侧确认栏整合了出战席位速览、<b>盲押 3 年时序拨动</b>与<b>一次性密文板宣告</b>：<br>'
+        + '· <b>所知 ≥ 1</b> 探明区间风险，<b>所知 ≥ 3</b> 额外感知目标特质；出发前拨动 ±3/6 年可免费回拨，进场按目标真实年代结算（越界将拒改回滚并触发惩罚）。<br>'
+        + '· 持有<b>密文板</b>时可在此贴入 1~2 块，仅对本场生效的高反差规则会在进场瞬间消耗激活。',
       p: TutPanel.eraShift() },
 
     { jt: '作战进场与面板对比', f: '#node-hud',

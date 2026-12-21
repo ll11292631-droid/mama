@@ -145,18 +145,129 @@
     .du-card { border-radius: 4px !important; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
     .sq-card { border-radius: 4px !important; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
 
-    /* ── 隐藏世界线异象徽标（挂在左上角层数 HUD 旁）── */
-    .v04-anomaly-wrap { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 6px; }
-    .v04-anomaly-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
-      font-size: 10.5px; font-weight: 700; letter-spacing: .8px; color: #98f7ea;
-      background: linear-gradient(90deg, rgba(16,44,48,.92), rgba(10,20,28,.82));
-      border: 1px solid rgba(72,214,198,.55); border-left: 3px solid #48d6c6;
-      clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
-      text-shadow: 0 0 8px rgba(72,214,198,.4); }
-    .v04-anomaly-pill.moon { color: #e8b8ff; border-color: rgba(206,120,255,.55); border-left-color: #d685ff;
-      background: linear-gradient(90deg, rgba(44,20,58,.92), rgba(16,12,26,.82)); }
-    .v04-anomaly-pill.gold { color: #ffe294; border-color: rgba(255,204,88,.55); border-left-color: #ffd25c;
-      background: linear-gradient(90deg, rgba(54,40,14,.92), rgba(20,16,10,.82)); }
+    /* ── 3.5 全屏时序越界惩罚特效层（电击熔断 / 数据溢出）── */
+    #v04-penalty-fx { position: fixed; inset: 0; z-index: 980; display: flex; align-items: center; justify-content: center;
+      pointer-events: auto; animation: v04FxFadeIn .12s ease-out both; }
+    #v04-penalty-fx.electric {
+      background: radial-gradient(circle at 50% 45%, rgba(82,196,255,.32), rgba(18,12,48,.88) 70%);
+      box-shadow: inset 0 0 90px rgba(80,220,255,.85), inset 0 0 24px #fff;
+      animation: v04ElecShake .38s linear 2; }
+    #v04-penalty-fx.overflow {
+      background:
+        repeating-linear-gradient(0deg, rgba(255,70,90,.09) 0 2px, transparent 2px 6px),
+        radial-gradient(circle at 50% 45%, rgba(220,48,68,.26), rgba(14,8,14,.86) 72%);
+      box-shadow: inset 0 0 70px rgba(255,76,92,.65); }
+    .v04-pfx-card { width: min(460px, 90vw); padding: 20px 24px; text-align: center;
+      background: linear-gradient(160deg, rgba(12,18,32,.97), rgba(7,10,18,.98));
+      border: 2px solid #5cd4ff; clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+      box-shadow: 0 20px 60px rgba(0,0,0,.85), 0 0 36px rgba(92,212,255,.45); }
+    #v04-penalty-fx.overflow .v04-pfx-card { border-color: #ff6b7a; box-shadow: 0 20px 60px rgba(0,0,0,.85), 0 0 30px rgba(255,90,108,.4); }
+    .v04-pfx-tag { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: #7ae8ff; margin-bottom: 6px; }
+    #v04-penalty-fx.overflow .v04-pfx-tag { color: #ff8e99; }
+    .v04-pfx-main { font-size: 24px; font-weight: 900; color: #fff; letter-spacing: 1px;
+      text-shadow: 0 0 18px rgba(100,220,255,.85); margin: 4px 0 10px; }
+    #v04-penalty-fx.overflow .v04-pfx-main { color: #ffd6da; text-shadow: 0 0 14px rgba(255,80,96,.7); font-size: 20px; }
+    .v04-pfx-sub { font-size: 12.5px; color: #c7d9f0; line-height: 1.65; }
+    .v04-pfx-cost { margin-top: 10px; display: inline-block; padding: 3px 12px; border-radius: 3px;
+      font-size: 12px; font-weight: 700; background: rgba(255,82,92,.22); border: 1px solid rgba(255,105,115,.6); color: #ffb3ba; }
+    @keyframes v04FxFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes v04ElecShake {
+      0%,100% { transform: translate(0,0); }
+      20% { transform: translate(-5px, 3px); filter: brightness(1.35); }
+      40% { transform: translate(6px, -4px); filter: brightness(1.0); }
+      60% { transform: translate(-4px, -2px); filter: brightness(1.4); }
+      80% { transform: translate(4px, 3px); filter: brightness(1.05); }
+    }
+
+    /* ── 3.6 明日方舟风格蚀刻章解锁横幅 ── */
+    #v04-medal-banner { position: fixed; top: calc(var(--bar-h, 48px) + 12px); left: 50%; transform: translateX(-50%);
+      z-index: 990; display: flex; align-items: center; gap: 12px; padding: 10px 18px; min-width: 280px; max-width: min(440px, 92vw);
+      background: linear-gradient(105deg, rgba(28,34,48,.97), rgba(14,18,28,.98));
+      border: 1px solid rgba(255,210,92,.72); border-left: 4px solid #ffd25c;
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+      box-shadow: 0 14px 36px rgba(0,0,0,.78), 0 0 22px rgba(255,210,92,.22);
+      cursor: pointer; animation: v04MedalSlide .26s cubic-bezier(.22,.8,.32,1) both; }
+    @keyframes v04MedalSlide { from { opacity: 0; transform: translate(-50%, -18px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    .v04-mb-ico { width: 38px; height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: 900; color: #1a1204;
+      background: linear-gradient(135deg, #ffe28a, #d99b26);
+      clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); }
+    .v04-mb-txt { flex: 1; min-width: 0; }
+    .v04-mb-k { font-size: 10px; letter-spacing: 1.5px; color: #ffd97d; font-weight: 700; }
+    .v04-mb-nm { font-size: 14px; font-weight: 800; color: #fff; margin: 1px 0; }
+    .v04-mb-d { font-size: 11px; color: #b5c6de; line-height: 1.4; }
+
+    /* ── 3.7 全新「出战编组台」（统一主战 + 协战部署面板）── */
+    #v04-deploy-ov { position: fixed; inset: 0; z-index: 520; background: rgba(6,9,15,.74); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 14px; }
+    #v04-deploy-modal { width: min(860px, 96vw); max-height: min(86vh, 720px); display: flex; flex-direction: column;
+      background: linear-gradient(165deg, rgba(16,22,34,.98), rgba(9,13,21,.99));
+      border: 1px solid rgba(160,192,238,.42); border-top: 2px solid #ffd25c;
+      clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+      box-shadow: 0 24px 64px rgba(0,0,0,.86); color: #e8f0fa; overflow: hidden; }
+    .dp-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px;
+      background: linear-gradient(90deg, rgba(255,210,92,.14), transparent 55%);
+      border-bottom: 1px solid rgba(145,175,220,.22); }
+    .dp-head-t { font-size: 16px; font-weight: 800; letter-spacing: 1px; color: #fff; }
+    .dp-head-t small { font-size: 11px; font-weight: 500; color: #9db4d4; margin-left: 8px; letter-spacing: 0; }
+    .dp-top { display: grid; grid-template-columns: 1.15fr 1.35fr 1fr; gap: 10px; padding: 12px 16px;
+      background: rgba(8,12,20,.72); border-bottom: 1px solid rgba(145,175,220,.18); }
+    @media (max-width: 720px) { .dp-top { grid-template-columns: 1fr; } }
+    .dp-box { background: rgba(22,30,45,.86); border: 1px solid rgba(140,175,230,.26); border-radius: 4px; padding: 9px 11px; }
+    .dp-box.main-seat { border-color: rgba(255,210,92,.55); border-left: 3px solid #ffd25c; }
+    .dp-box.ast-seat { border-color: rgba(78,200,255,.45); border-left: 3px solid #5ac8ff; }
+    .dp-cap { font-size: 10.5px; font-weight: 700; letter-spacing: 1px; color: #9ab5d8; margin-bottom: 6px;
+      display: flex; justify-content: space-between; align-items: center; }
+    .dp-box.main-seat .dp-cap { color: #ffd97d; }
+    .dp-box.ast-seat .dp-cap { color: #8be0ff; }
+    .dp-main-row { display: flex; align-items: center; gap: 10px; }
+    .dp-main-row img { width: 48px; height: 48px; border-radius: 4px; object-fit: cover; border: 1px solid rgba(255,210,92,.6); flex-shrink: 0; }
+    .dp-ast-slots { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dp-ast-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px 3px 4px; border-radius: 3px;
+      background: rgba(46,72,102,.68); border: 1px solid rgba(90,200,255,.45); font-size: 11.5px; color: #e8f4ff; }
+    .dp-ast-chip img { width: 26px; height: 26px; border-radius: 3px; object-fit: cover; }
+    .dp-ast-chip button { background: none; border: none; color: #ff9c9c; cursor: pointer; font-size: 12px; padding: 0 2px; }
+    .dp-ast-empty { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 10px;
+      border: 1px dashed rgba(130,165,215,.35); border-radius: 3px; font-size: 11px; color: #758ba8; }
+    .dp-stat-line { display: flex; justify-content: space-between; font-size: 12px; margin: 2px 0; font-variant-numeric: tabular-nums; }
+    .dp-stat-line b { color: #ffd875; }
+    .dp-grid { flex: 1; overflow-y: auto; padding: 12px 16px; display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(242px, 1fr)); gap: 10px; align-content: start; }
+    .dp-card { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border-radius: 4px;
+      background: linear-gradient(150deg, rgba(24,32,48,.94), rgba(14,19,29,.97));
+      border: 1px solid rgba(135,168,218,.26); transition: border-color .15s, box-shadow .15s; }
+    .dp-card.is-base { border-color: rgba(255,210,92,.78); box-shadow: inset 0 0 18px rgba(255,210,92,.12); }
+    .dp-card.is-ast { border-color: rgba(90,200,255,.72); box-shadow: inset 0 0 16px rgba(90,200,255,.10); }
+    .dp-card-top { display: flex; align-items: center; gap: 9px; }
+    .dp-card-top img { width: 46px; height: 46px; border-radius: 4px; object-fit: cover; border: 1px solid rgba(160,190,235,.35); flex-shrink: 0; }
+    .dp-card-nm { font-size: 13.5px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .dp-card-nums { font-size: 11px; color: #a7bddb; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .dp-card-nums b { color: #ffd875; }
+    .dp-card-acts { display: flex; gap: 6px; margin-top: 2px; }
+    .dp-btn { flex: 1; padding: 4px 6px; border-radius: 3px; font-size: 11px; font-weight: 600; cursor: pointer;
+      background: rgba(38,52,76,.85); color: #dce8f8; border: 1px solid rgba(140,175,230,.36); transition: .14s; }
+    .dp-btn:hover:not(:disabled) { border-color: #ffd25c; color: #ffd875; }
+    .dp-btn.on-base { background: rgba(255,204,76,.22); color: #ffd875; border-color: #ffd25c; cursor: default; }
+    .dp-btn.on-ast { background: rgba(78,196,255,.22); color: #8fe4ff; border-color: #5ac8ff; }
+    .dp-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .dp-foot { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px;
+      border-top: 1px solid rgba(145,175,220,.2); background: rgba(8,12,20,.88); font-size: 11.5px; color: #9db4d4; }
+
+    /* ── 3.8 密文板宣告选条（#node-confirm 内）& 收藏品库密文卡/未解锁蚀刻章 ── */
+    .nc-cipher-box { background: rgba(14,19,31,.86); border: 1px solid rgba(176,140,245,.34);
+      border-left: 2px solid #b88cff; border-radius: 4px; padding: 7px 9px; margin-top: 5px; font-size: 11px; color: #d8d0f5; }
+    .nc-cipher-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-weight: 700; color: #d6b8ff; }
+    .nc-cipher-list { display: flex; flex-wrap: wrap; gap: 5px; }
+    .nc-cipher-pill { padding: 3px 8px; border-radius: 3px; font-size: 10.5px; cursor: pointer;
+      background: rgba(42,32,68,.78); color: #d8c8ff; border: 1px solid rgba(176,140,245,.36); transition: .14s; }
+    .nc-cipher-pill:hover { border-color: #ffd25c; color: #fff; }
+    .nc-cipher-pill.on { background: linear-gradient(120deg, rgba(168,108,255,.42), rgba(255,200,90,.24));
+      border-color: #ffd25c; color: #fff; font-weight: 700; box-shadow: 0 0 10px rgba(176,120,255,.32); }
+    .cc-card.cipher { border-color: rgba(182,130,255,.52) !important; box-shadow: inset 0 0 16px rgba(154,96,255,.14); }
+    .cc-card.cipher::before { background: linear-gradient(90deg, #b884ff, #ffd25c); }
+    .cc-card.medal-locked { opacity: .52; filter: grayscale(.65); border-style: dashed !important; }
+    .nc-assists { cursor: pointer; transition: border-color .15s; }
+    .nc-assists:hover { border-color: rgba(255,210,92,.65); }
 
     /* ── 4. 立绘精准命中与检视微光 ── */
     .ps-slot.on img.ps-main { pointer-events: auto; cursor: pointer;
@@ -398,34 +509,228 @@
         } catch (e) {}
       },
 
-      /** 同步左上角隐藏世界线异象徽标（海嗣灭世 / 炉芯终曲 / 源石同化） */
-      _syncAnomalyHud() {
+      refreshStats() {
+        if (origRefreshStats) origRefreshStats();
         try {
-          const doc = this.win && this.win.document;
-          const hud = doc && doc.getElementById('layer-hud');
-          if (!hud) return;
-          let wrap = hud.querySelector('.v04-anomaly-wrap');
-          const v = readVars(this.win);
-          const hf = v['$隐藏关'] || {};
-          const items = [];
-          if (hf.海嗣) items.push({ label: '异象·海嗣灭世', cls: '' });
-          if (hf.月光) items.push({ label: '异象·炉芯终曲', cls: ' moon' });
-          if (hf.特殊源石) items.push({ label: '异象·源石同化', cls: ' gold' });
-          if (!items.length) { if (wrap) wrap.remove(); return; }
-          if (!wrap) {
-            wrap = doc.createElement('div');
-            wrap.className = 'v04-anomaly-wrap';
-            hud.appendChild(wrap);
-          }
-          wrap.innerHTML = items.map((it) => '<span class="v04-anomaly-pill' + it.cls + '">◈ ' + it.label + '</span>').join('');
+          const oldWrap = this.win && this.win.document && this.win.document.querySelector('.v04-anomaly-wrap');
+          if (oldWrap) oldWrap.remove();
+        } catch (e) {}
+        this._syncBaseGateBtn();
+        this._refreshTacticalBar();
+        this._syncBottomDock();
+      },
+
+      /** 顶栏「主战干员」按钮同步战时锁死（作战中主目标收服前与弹窗完全同口径锁定） */
+      _syncBaseGateBtn() {
+        try {
+          const btn = this.win.document.getElementById('drop-base');
+          if (!btn) return;
+          const replay = this._replayOn();
+          const combatLocked = !replay && !this._nodeCanLeave();
+          const locked = replay || combatLocked;
+          btn.disabled = locked;
+          btn.classList.toggle('gate-locked', locked);
+          btn.title = replay
+            ? '重玩模式：出战编组已锁定'
+            : (combatLocked ? '作战中已锁定：主目标收服前不可调整主战/协战编组' : '打开出战编组台（统一配置主战与协战干员）');
         } catch (e) {}
       },
 
-      refreshStats() {
-        if (origRefreshStats) origRefreshStats();
-        this._syncAnomalyHud();
-        this._refreshTacticalBar();
-        this._syncBottomDock();
+      /** 跨局自动解锁蚀刻章（幂等写入 stat_data.蚀刻章 并滑出明日方舟式解锁横幅） */
+      _grantMedal(name) {
+        try {
+          if (!name || this._replayOn()) return false;
+          const def = MEDAL_DB[name];
+          if (!def) return false;
+          const v = readVars(this.win);
+          const owned = (v['蚀刻章'] && typeof v['蚀刻章'] === 'object') ? v['蚀刻章'] : {};
+          if (hasNamed(owned, name)) return false;
+          writeVars(this.win, (d) => {
+            const m = d['蚀刻章'] = (d['蚀刻章'] && typeof d['蚀刻章'] === 'object') ? d['蚀刻章'] : {};
+            if (!hasNamed(m, name)) {
+              m[name] = { 描述: def.描述 || '', 标签: def.标签 || '' };
+            }
+          });
+          this._showMedalBanner(name, def);
+          return true;
+        } catch (e) { return false; }
+      },
+
+      _showMedalBanner(name, def) {
+        try {
+          const doc = this.win && this.win.document;
+          if (!doc || !doc.body) return;
+          const old = doc.getElementById('v04-medal-banner');
+          if (old) old.remove();
+          const el = doc.createElement('div');
+          el.id = 'v04-medal-banner';
+          el.innerHTML = '<div class="v04-mb-ico">' + this._esc((def && def.图标) || '◈') + '</div>'
+            + '<div class="v04-mb-txt">'
+            + '<div class="v04-mb-k">ETCHED MEDAL UNLOCKED · 跨局蚀刻章解锁</div>'
+            + '<div class="v04-mb-nm">' + this._esc(name) + '</div>'
+            + '<div class="v04-mb-d">' + this._esc((def && def.描述) || '') + '</div>'
+            + '</div>';
+          el.onclick = () => el.remove();
+          doc.body.appendChild(el);
+          setTimeout(() => { try { if (el.parentNode) el.remove(); } catch (e) {} }, 4600);
+        } catch (e) {}
+      },
+
+      /** 播放盲押时序越界惩罚全屏特效（electric = 高压电击防萝莉控 / overflow = 服务器数据溢出） */
+      _playTimePenaltyFX(kind, shiftRes, targetName) {
+        try {
+          const doc = this.win && this.win.document;
+          if (!doc || !doc.body) return;
+          const old = doc.getElementById('v04-penalty-fx');
+          if (old) old.remove();
+          const isElec = kind === 'electric';
+          const el = doc.createElement('div');
+          el.id = 'v04-penalty-fx';
+          el.className = isElec ? 'electric' : 'overflow';
+          const who = targetName ? ('<' + cleanName(targetName) + '> ') : '';
+          const detail = isElec
+            ? (who + '原定 ' + shiftRes.baseYear + ' 年 → 盲押 ' + shiftRes.targetYear + ' 年跌破最早下限（' + shiftRes.minY + ' 年）<br>已拒绝修改并强制回退至原定 ' + shiftRes.baseYear + ' 年。')
+            : (who + '原定 ' + shiftRes.baseYear + ' 年 → 盲押 ' + shiftRes.targetYear + ' 年超出最晚上限（' + shiftRes.maxY + ' 年）<br>已拒绝修改并强制回退至原定 ' + shiftRes.baseYear + ' 年。');
+          el.innerHTML = '<div class="v04-pfx-card">'
+            + '<div class="v04-pfx-tag">' + (isElec ? '⚡ [时序伦理熔断] · HIGH VOLTAGE' : '⚠ [泰拉服务器#0] · MEMORY OVERFLOW') + '</div>'
+            + '<div class="v04-pfx-main">' + (isElec ? '我电死你个萝莉控！' : '时序数据溢出！') + '</div>'
+            + '<div class="v04-pfx-sub">' + detail + '</div>'
+            + '<div class="v04-pfx-cost">' + (isElec ? '惩罚：核心生命 -1（归零即电毙败北）' : '惩罚：精液 -8（数据修复手续费）') + '</div>'
+            + '</div>';
+          el.onclick = () => el.remove();
+          doc.body.appendChild(el);
+          setTimeout(() => { try { if (el.parentNode) el.remove(); } catch (e) {} }, isElec ? 3000 : 2500);
+        } catch (e) {}
+      },
+
+      /** 升级版「出战编组台」：统一管理主战干员与协战席位，实时预览三轴与有效战力 */
+      _openBasePicker() {
+        if (State.busyPhase === 'generating' || State.failed) return;
+        if (this._replayOn()) { this._toast('重玩模式下不可调整出战编组'); return; }
+        if (!this._nodeCanLeave()) {
+          this._toast('作战中已锁定：主目标收服前不可调整主战与协战编组');
+          return;
+        }
+        const doc = this.win && this.win.document;
+        if (!doc) return;
+        const old = doc.getElementById('v04-deploy-ov');
+        if (old) old.remove();
+
+        const renderBody = (modal) => {
+          const v = readVars(this.win);
+          const roster = v['干员编队'] || {};
+          const keys = Object.keys(roster).sort((a, b) => cleanName(a).localeCompare(cleanName(b), 'zh'));
+          if (!keys.length) {
+            const ov = doc.getElementById('v04-deploy-ov');
+            if (ov) ov.remove();
+            this._uiAlert('编队为空，先收编干员后再调整出战编组。', '出战编组台');
+            return;
+          }
+          const baseKey = String((v._探索进程 && v._探索进程.$基底干员) || keys[0] || '');
+          const assists = getActiveAssists(v);
+          const cap = maxAssistSlots(v);
+          const calc = computeV04PoolAndBattle(v, {});
+          const baseOp = roster[baseKey] || {};
+          const bp = baseOp.污染 || {};
+
+          const astChips = assists.map((ak) => '<span class="dp-ast-chip">'
+            + '<img src="' + this._esc(opAva(ak)) + '" alt="">'
+            + '<span>' + this._esc(cleanName(ak)) + '</span>'
+            + '<button type="button" data-dp-rm="' + this._esc(ak) + '" title="撤下协战">✕</button>'
+            + '</span>').join('');
+          let emptySlots = '';
+          for (let i = assists.length; i < cap; i++) emptySlots += '<span class="dp-ast-empty">+ 空协战席</span>';
+
+          const cards = keys.map((k) => {
+            const op = roster[k] || {};
+            const p = op.污染 || {};
+            const isBase = k === baseKey;
+            const isAst = assists.indexOf(k) >= 0;
+            const promoted = !!(op.已晋升 || op.状态 === '活化');
+            const trs = getOperatorTraits(k, op).slice(0, 3);
+            return '<div class="dp-card' + (isBase ? ' is-base' : (isAst ? ' is-ast' : '')) + '">'
+              + '<div class="dp-card-top">'
+              + '<img src="' + this._esc(opAva(k)) + '" alt="">'
+              + '<div style="flex:1;min-width:0">'
+              + '<div class="dp-card-nm">' + this._esc(cleanName(k))
+              + '<span class="v04-badge' + (promoted ? ' gold' : '') + '">' + (promoted ? '活化' : (op.状态 || '侵蚀')) + '</span>'
+              + (isBase ? '<span class="v04-badge gold">主战</span>' : (isAst ? '<span class="v04-badge cyan">协战</span>' : ''))
+              + '</div>'
+              + '<div class="dp-card-nums">去量化 <b>' + this._num(op.去量化 || 5) + '</b> · 未' + this._num(p.未来) + '/过' + this._num(p.过往) + '/现' + this._num(p.现实) + '</div>'
+              + (trs.length ? '<div class="du-traits-mini">' + trs.map((t) => '<em>' + this._esc(t) + '</em>').join('') + '</div>' : '')
+              + '</div></div>'
+              + '<div class="dp-card-acts">'
+              + '<button type="button" class="dp-btn' + (isBase ? ' on-base' : '') + '" data-dp-base="' + this._esc(k) + '"' + (isBase ? ' disabled' : '') + '>'
+              + (isBase ? '◈ 当前主战' : '◈ 设为主战') + '</button>'
+              + '<button type="button" class="dp-btn' + (isAst ? ' on-ast' : '') + '" data-dp-ast="' + this._esc(k) + '"' + (isBase ? ' disabled' : '') + '>'
+              + (isBase ? '提供底盘' : (isAst ? '✓ 撤下协战' : '★ 挂入协战')) + '</button>'
+              + '</div></div>';
+          }).join('');
+
+          modal.innerHTML = '<div class="dp-head">'
+            + '<div class="dp-head-t">◈ 出战编组台 <small>主战提供三轴底盘 · 协战按主/副轴叠加补强与战力</small></div>'
+            + '<button type="button" class="v04-pop-close" id="dp-x" style="font-size:18px">✕</button>'
+            + '</div>'
+            + '<div class="dp-top">'
+            + '<div class="dp-box main-seat">'
+            + '<div class="dp-cap"><span>◈ 主战席（全队底盘）</span><span>去量化 ' + this._num(baseOp.去量化 || 5) + '</span></div>'
+            + '<div class="dp-main-row">'
+            + '<img src="' + this._esc(opAva(baseKey)) + '" alt="">'
+            + '<div><div style="font-weight:700;font-size:14px;color:#fff">' + this._esc(cleanName(baseKey)) + '</div>'
+            + '<div style="font-size:11px;color:#b8cbe4;margin-top:2px">底盘 未' + this._num(bp.未来) + ' / 过' + this._num(bp.过往) + ' / 现' + this._num(bp.现实) + '</div></div>'
+            + '</div></div>'
+            + '<div class="dp-box ast-seat">'
+            + '<div class="dp-cap"><span>★ 协战席</span><span>' + assists.length + ' / ' + cap + '</span></div>'
+            + '<div class="dp-ast-slots">' + astChips + emptySlots + '</div>'
+            + '</div>'
+            + '<div class="dp-box">'
+            + '<div class="dp-cap"><span>◆ 当前长期总池</span><span>实时预览</span></div>'
+            + '<div class="dp-stat-line"><span>有效去量化</span><b>' + this._num(calc.deq) + '</b></div>'
+            + '<div class="dp-stat-line"><span style="white-space:nowrap">未 / 过 / 现</span><b style="white-space:nowrap">' + this._num(calc.longAxes.未来) + ' / ' + this._num(calc.longAxes.过往) + ' / ' + this._num(calc.longAxes.现实) + '</b></div>'
+            + '</div></div>'
+            + '<div class="dp-grid ds-scroll">' + cards + '</div>'
+            + '<div class="dp-foot">'
+            + '<span>提示：作战节点一旦开打将锁死出战席位；如需晋升活化请前往「干员编队」。</span>'
+            + '<button type="button" class="mini-btn gold" id="dp-done">完成编组</button>'
+            + '</div>';
+
+          const closeFn = () => {
+            const ov = doc.getElementById('v04-deploy-ov');
+            if (ov) ov.remove();
+            this._refreshNodeConfirmBase();
+          };
+          const xBtn = modal.querySelector('#dp-x');
+          const dBtn = modal.querySelector('#dp-done');
+          if (xBtn) xBtn.onclick = closeFn;
+          if (dBtn) dBtn.onclick = closeFn;
+          modal.querySelectorAll('[data-dp-base]').forEach((b) => {
+            b.onclick = () => {
+              this._setBaseOperator(b.getAttribute('data-dp-base'));
+              renderBody(modal);
+            };
+          });
+          modal.querySelectorAll('[data-dp-ast]').forEach((b) => {
+            b.onclick = () => {
+              this._toggleAssistOperator(b.getAttribute('data-dp-ast'));
+              renderBody(modal);
+            };
+          });
+          modal.querySelectorAll('[data-dp-rm]').forEach((b) => {
+            b.onclick = () => {
+              this._toggleAssistOperator(b.getAttribute('data-dp-rm'));
+              renderBody(modal);
+            };
+          });
+        };
+
+        const ov = doc.createElement('div');
+        ov.id = 'v04-deploy-ov';
+        ov.onclick = (e) => { if (e.target === ov) { ov.remove(); this._refreshNodeConfirmBase(); } };
+        const modal = doc.createElement('div');
+        modal.id = 'v04-deploy-modal';
+        ov.appendChild(modal);
+        doc.body.appendChild(ov);
+        renderBody(modal);
       },
 
       _setBaseOperator(key) {
@@ -591,14 +896,11 @@
 
         let actsHTML = '';
         if (side === 'ally' && !this._replayOn() && State.busyPhase !== 'generating') {
-          const isBase = roleKey === baseKey;
-          const isAst = assists.indexOf(roleKey) >= 0;
-          const cap = maxAssistSlots(v);
-          actsHTML = '<div class="v04-pop-acts">'
-            + (isBase ? '' : '<button type="button" class="v04-act-btn" data-act="set-base">◈ 设为主战</button>')
-            + (isBase ? '' : '<button type="button" class="v04-act-btn' + (isAst ? ' on' : '') + '" data-act="toggle-assist">'
-                + (isAst ? ('✓ 协战中 (' + assists.length + '/' + cap + ')') : ('★ 设为协战 (' + assists.length + '/' + cap + ')')) + '</button>')
-            + '</div>';
+          if (!this._nodeCanLeave()) {
+            actsHTML = '<div class="v04-pop-acts"><button type="button" class="v04-act-btn" disabled style="opacity:.52;cursor:not-allowed">🔒 战时出战编组已锁定</button></div>';
+          } else {
+            actsHTML = '<div class="v04-pop-acts"><button type="button" class="v04-act-btn" data-act="open-deploy">◈ 前往出战编组台调整席位</button></div>';
+          }
         }
 
         const pop = doc.createElement('div');
@@ -629,12 +931,9 @@
           btn.onclick = (e) => {
             e.stopPropagation();
             const act = btn.dataset.act;
-            if (act === 'set-base') {
-              this._setBaseOperator(roleKey);
-              this._showPortraitInspect(roleKey, slotEl, true);
-            } else if (act === 'toggle-assist') {
-              this._toggleAssistOperator(roleKey);
-              this._showPortraitInspect(roleKey, slotEl, true);
+            if (act === 'open-deploy') {
+              pop.remove();
+              this._openBasePicker();
             }
           };
         });
@@ -656,9 +955,13 @@
         } catch (e) {}
       },
 
-      /** 切换干员协战席位（上限校验 + 实时重算长期池） */
+      /** 切换干员协战席位（战时锁定 + 上限校验 + 实时重算长期池） */
       _toggleAssistOperator(key) {
         if (!key || State.busyPhase === 'generating' || State.failed) return false;
+        if (!this._replayOn() && !this._nodeCanLeave()) {
+          this._toast('作战中已锁定：主目标收服前不可调整协战席位');
+          return false;
+        }
         const v = readVars(this.win);
         const roster = v['干员编队'] || {};
         const baseKey = String((v['_探索进程'] || {}).$基底干员 || '');
@@ -680,12 +983,10 @@
         });
         if (already) this._v04ManualUnassigned.add(key);
         else this._v04ManualUnassigned.delete(key);
-        if (State.currentStatus === 'event_node' && !this._nodeCanLeave()) {
-          this._v04RosterChangedInNode = true;
-        }
         this._recomputeLongPool();
         this.refreshStats();
         this._refreshNodeConfirmBase();
+        if (!already && (curAssists.length + 1) >= 3) this._grantMedal('百变编组官');
         this._toast((!already ? '已挂入协战：' : '已撤下协战：') + cleanName(key));
         return true;
       },
@@ -1188,6 +1489,10 @@
           let pCost = ctx.promoteCost;
           if (hasRelicInBag(cds, '人事部考勤打卡机')) pCost = Math.max(1, pCost - 1);
           prog._晋升花费 = promoteSentence(pCost);
+
+          // 开局随机配发 1 块一次性密文板，供玩家在地图确认栏按需贴入节点
+          const initCipher = rollRandomCipher([]);
+          d['$密文板'] = { 持有: initCipher ? [initCipher] : [], 离场计数: 0 };
         });
         this._recomputeLongPool();
         return { 档位: lv, 分队: squad, 备注: notes, ctx, delta };
@@ -1206,6 +1511,7 @@
 
         let effLine = '';
         const tags = [];
+        const mDef = isMedal ? MEDAL_DB[nm] : null;
         if (def) {
           effLine = def.效果 || '';
           tags.push('<em class="cc-tag">' + this._esc(rarity) + '</em>');
@@ -1215,13 +1521,13 @@
           } else if (def.套装 === '王权绝境') {
             const full = hasRelicInBag(cds, '诸王的冠冕') && hasRelicInBag(cds, '国王的新枪');
             tags.push('<em class="cc-tag' + (full ? ' set-on' : '') + '">王权绝境 ' + (full ? '2/2 已激活' : '1/2') + '</em>');
+          } else if (def.套装 === '行政规训') {
+            const full = hasRelicInBag(cds, '移动城市违停罚单') && hasRelicInBag(cds, '人事部保密协议复印件');
+            tags.push('<em class="cc-tag' + (full ? ' set-on' : '') + '">行政规训 ' + (full ? '2/2 已激活' : '1/2') + '</em>');
           }
           const bd = v['$池构成'] || {};
           const hitNote = (bd.relicNotes || []).some((r) => r.名 === nm || (def.套装 && r.名.indexOf(def.套装) >= 0));
           if (hitNote) tags.push('<em class="cc-tag active-on">● 增益生效中</em>');
-          if (nm === '大群交触手') tags.push('<em class="cc-tag world-on">◈ 锚定：海嗣灭世</em>');
-          else if (nm === '白月光') tags.push('<em class="cc-tag world-on">◈ 锚定：炉芯终曲</em>');
-          else if (nm === '我要吃饭') tags.push('<em class="cc-tag world-on">◈ 锚定：源石同化</em>');
         } else if (!isMedal) {
           const val = (c && c.值 != null && c.值 !== '') ? String(c.值) : '';
           const yr = (c && c.年份) ? String(c.年份) : '';
@@ -1234,16 +1540,67 @@
             if (val) tags.push('<em class="cc-tag">值 ' + this._esc(val) + '</em>');
             if (tag) tags.push('<em class="cc-tag">' + this._esc(tag) + '</em>');
           }
-        } else if (c && c.标签) {
-          tags.push('<em class="cc-tag">' + this._esc(String(c.标签)) + '</em>');
+        } else {
+          if (mDef && mDef.稀有) tags.push('<em class="cc-tag set-on">' + this._esc(mDef.稀有) + '</em>');
+          if (c && c.标签) tags.push('<em class="cc-tag">' + this._esc(String(c.标签)) + '</em>');
+          else if (mDef && mDef.标签) tags.push('<em class="cc-tag">' + this._esc(mDef.标签) + '</em>');
         }
 
-        return '<div class="cc-card' + (isMedal ? ' medal' : '') + (rarity ? (' r-' + rarity) : '') + '">'
-          + '<span class="cc-icon" style="background:' + bg + '">' + (isMedal ? '◈' : '◆') + '</span>'
+        const iconChar = isMedal ? ((mDef && mDef.图标) || '◈') : '◆';
+        const medalR = (isMedal && mDef && mDef.稀有) ? (' r-' + mDef.稀有) : '';
+        return '<div class="cc-card' + (isMedal ? ' medal' : '') + (rarity ? (' r-' + rarity) : medalR) + '">'
+          + '<span class="cc-icon" style="background:' + bg + '">' + iconChar + '</span>'
           + '<span class="cc-meta"><span class="cc-nm">' + this._esc(nm) + '</span>'
           + (desc ? '<span class="cc-desc">' + this._esc(desc) + '</span>' : '')
           + (effLine ? '<span class="cc-eff">' + this._esc(effLine) + '</span>' : '')
           + '<span class="cc-foot">' + tags.join('') + '</span></span></div>';
+      },
+
+      /** 升级版收藏品库页：收藏品（长期）+ 一次性密文板（单场贴入）+ 跨局蚀刻章图鉴（含未解锁目标） */
+      _renderCollectPage() {
+        const v = readVars(this.win);
+        const cols = v['收藏品'] || {};
+        const medals = v['蚀刻章'] || {};
+        const cb = (v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
+        const ck = Object.keys(cols);
+        const mk = Object.keys(medals);
+        const lockedMedals = Object.keys(MEDAL_DB).filter((nm) => !hasNamed(medals, nm));
+
+        const cipherCards = cb.map((nm) => {
+          const def = CIPHER_DB[nm];
+          return '<div class="cc-card cipher">'
+            + '<span class="cc-icon" style="background:linear-gradient(135deg,#b57cff,#58359e)">❖</span>'
+            + '<span class="cc-meta"><span class="cc-nm">' + this._esc(nm) + '</span>'
+            + (def ? '<span class="cc-eff">' + this._esc(def.简述) + '</span>' : '')
+            + '<span class="cc-foot"><em class="cc-tag">' + this._esc((def && def.稀有度) || '妙想') + '</em>'
+            + (def && def.标签 ? '<em class="cc-tag">' + this._esc(def.标签) + '</em>' : '')
+            + '<em class="cc-tag active-on">出发前可选贴入 · 单场生效</em></span></span></div>';
+        }).join('');
+
+        const lockedCards = lockedMedals.map((nm) => {
+          const def = MEDAL_DB[nm];
+          return '<div class="cc-card medal medal-locked">'
+            + '<span class="cc-icon" style="background:rgba(120,140,170,.35)">?</span>'
+            + '<span class="cc-meta"><span class="cc-nm">' + this._esc(nm) + '</span>'
+            + '<span class="cc-desc">' + this._esc(def.描述) + '</span>'
+            + '<span class="cc-foot"><em class="cc-tag">' + this._esc(def.标签) + '</em><em class="cc-tag">未解锁</em></span></span></div>';
+        }).join('');
+
+        const body = '<div class="pg-sec">🧺 收藏品（本局常驻 · ' + ck.length + ' 件）</div>'
+          + (ck.length
+            ? '<div class="cc-grid">' + ck.map((nm) => this._colCardHTML(nm, cols[nm] || {}, false)).join('') + '</div>'
+            : '<div class="pg-empty">本局暂无收藏品。</div>')
+          + '<div class="pg-sec">📜 密文板（本局一次性 · 出发前往节点前按需贴入 · ' + cb.length + '/6 块）</div>'
+          + (cb.length
+            ? '<div class="cc-grid">' + cipherCards + '</div>'
+            : '<div class="pg-empty">当前未持有密文板（通过作战、安全屋或险路恶敌获取）。</div>')
+          + '<div class="pg-sec">◈ 蚀刻章（跨局永久保留 · 已解锁 ' + mk.length + ' 枚）</div>'
+          + '<div class="cc-grid">'
+          + mk.map((nm) => this._colCardHTML(nm, medals[nm] || {}, true)).join('')
+          + lockedCards
+          + '</div>';
+        this._openPage(this._pageHeadHTML('◆ 收藏品库', '收藏品 ' + ck.length + ' 件　密文板 ' + cb.length + ' 块　蚀刻章 ' + mk.length + ' 枚', '')
+          + '<div class="pg-body"><div class="pg-main ds-scroll">' + body + '</div></div>');
       },
 
       /** 升级版干员宽卡：叠加「主战 / ★协战」角标与特质微胶囊 */
@@ -1305,15 +1662,11 @@
         const promoted = !!(op.已晋升 || op.状态 === '活化');
 
         const seatHTML = (!isSpec && source === '干员编队' && !this._replayOn())
-          ? '<div style="margin:6px 0 8px;padding:7px 9px;background:rgba(255,255,255,.04);border-radius:7px;font-size:11.5px">'
-            + '<div style="color:#9fb6d6;margin-bottom:5px">作战席位　'
+          ? '<div style="margin:6px 0 8px;padding:7px 9px;background:rgba(255,255,255,.04);border-radius:4px;font-size:11.5px;border-left:2px solid ' + (isBase ? '#ffd25c' : (isAst ? '#5ac8ff' : 'rgba(140,175,230,.3)')) + '">'
+            + '<div style="color:#9fb6d6">出战席位：'
             + (isBase ? '<b style="color:#ffd875">当前主战（提供全队三轴底盘）</b>'
               : (isAst ? '<b style="color:#8ef2f8">协战席已挂载（' + assists.length + '/' + cap + '）</b>'
-                : '待命（活化协战：主轴+30%/副轴+10%/战力+1.5；侵蚀减半）')) + '</div>'
-            + (isBase ? '' : '<div style="display:flex;gap:6px">'
-                + '<button type="button" class="mini-btn gold" data-dt-base="' + this._esc(k) + '">◈ 设为主战</button>'
-                + '<button type="button" class="mini-btn ' + (isAst ? 'gold' : 'gray') + '" data-dt-ast="' + this._esc(k) + '">'
-                + (isAst ? '✓ 撤下协战' : ('★ 挂入协战 (' + assists.length + '/' + cap + ')')) + '</button></div>')
+                : '待命中（请通过顶栏「主战干员」出战编组台配置主战/协战）')) + '</div>'
             + '</div>'
           : '';
 
@@ -1379,16 +1732,6 @@
           side.querySelectorAll('.dt-tab').forEach((t) => {
             t.onclick = () => { selMode = t.dataset.m === 'narr' ? 'narr' : 'num'; paintSide(); };
           });
-          const bBase = side.querySelector('[data-dt-base]');
-          if (bBase) bBase.onclick = () => {
-            this._setBaseOperator(bBase.getAttribute('data-dt-base'));
-            this._renderOpBrowser(source);
-          };
-          const bAst = side.querySelector('[data-dt-ast]');
-          if (bAst) bAst.onclick = () => {
-            this._toggleAssistOperator(bAst.getAttribute('data-dt-ast'));
-            this._renderOpBrowser(source);
-          };
         };
         const paintSide = () => { side.innerHTML = this._opDetailHTML(selKey, source, selMode); bindSideActions(); };
         pg.querySelectorAll('#pg-main .du-card').forEach((card) => {
@@ -1485,15 +1828,15 @@
         const allCarried = !!(preset && preset.__allCarried);
         const wouldBeName = allCarried ? String(preset.name || '') : '';
         const basePreset = allCarried ? null : (preset ? JSON.parse(JSON.stringify(preset)) : null);
-        const year = rollPersonYear(basePreset ? basePreset.name : '');
 
-        const snap = { pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0, basePreset, baseYear: year, shiftSteps: 0, year, allCarried, wouldBeName, hiddenEv };
+        // 盲押机制：地图确认栏阶段不提前揭露原定年份，真正出发进场时再掷出 baseYear 并按目标分段区间结算拨动结果
+        const snap = { pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0, basePreset, shiftSteps: 0, ciphers: [], allCarried, wouldBeName, hiddenEv };
         if (!this._v04NodePreviews) this._v04NodePreviews = {};
         this._v04NodePreviews[pKey] = snap;
         return snap;
       },
 
-      /** 确认栏 HTML：整合「主战+协战速览」与「所知纪元观测 & 限次拨动时序（回拨免费退款，出发结算所知）」 */
+      /** 确认栏 HTML：整合「主战+协战速览」「盲押 3 年时序拨动」「一次性密文板宣告」 */
       _nodeConfirmHTML(type, colIdx, nodeIdx) {
         const t = String(type || '');
         const combat = isCombatNodeType(t);
@@ -1506,64 +1849,68 @@
 
         let assistBar = '';
         if (combat) {
-          assistBar = '<div class="nc-assists">'
+          assistBar = '<div class="nc-assists" id="nc-assists" title="点击打开出战编组台配置主战与协战">'
             + '<span>协战 (' + assists.length + '/' + cap + ')</span>'
             + (assists.length
               ? assists.map((k) => '<img src="' + this._esc(opAva(k)) + '" title="' + this._esc(k) + '" alt="">').join('')
-              : '<span style="color:#6f829e">未挂载（可在干员编队中设置）</span>')
+              : '<span style="color:#6f829e">未挂载 · 点此前往编组台</span>')
             + '</div>';
         }
 
         let eraBox = '';
+        let cipherBox = '';
         if (t !== '安全屋' && t !== '诡意行商') {
           const snap = this._ensureNodePreview(t, colIdx || 0, nodeIdx || 0);
-          const baseYr = Number(snap.baseYear != null ? snap.baseYear : snap.year) || 1094;
           const steps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
-          const yr = Math.max(1075, Math.min(1115, baseYr + steps * 6));
-          snap.baseYear = baseYr;
           snap.shiftSteps = steps;
-          snap.year = yr;
+          if (!Array.isArray(snap.ciphers)) snap.ciphers = [];
           const pendingCost = Math.abs(steps);
+          const targetNm = (snap.basePreset && snap.basePreset.name) ? snap.basePreset.name : '';
 
-          const calcPreview = computeV04PoolAndBattle(v, { yearOverride: yr });
-          const axP = calcPreview.nodeAxes;
-          const revealYear = known >= 1;
-          const revealTraits = known >= 3 && snap.basePreset && snap.basePreset.name;
-          const trList = revealTraits ? getOperatorTraits(snap.basePreset.name, null) : [];
-          const hitTags = [];
-          if (revealYear) {
-            (calcPreview.applied || []).forEach((ap) => {
-              const nm = ap && (ap.名 || ap.name);
-              if (!nm) return;
-              const tp = ap.类型 || ap.axis || '';
-              const val = ap.值 != null ? ap.值 : ap.delta;
-              const valStr = typeof val === 'number' ? (val >= 0 ? ('+' + val) : String(val)) : String(val || '');
-              hitTags.push(nm + (tp || valStr ? (' (' + tp + (valStr ? (' ' + valStr) : '') + ')') : ''));
-            });
-          }
-          const disBack = (steps <= -2 || yr <= 1075) ? ' disabled' : '';
-          const disFwd = (steps >= 2 || yr >= 1115) ? ' disabled' : '';
-          const backLbl = steps > 0 ? '◂ 回拨 -6年 (退还所知)' : '◂ 溯往 -6年 (所知+1)';
-          const fwdLbl = steps < 0 ? '▸ 回拨 +6年 (退还所知)' : '▸ 跃迁 +6年 (所知+1)';
+          const revealRisk = known >= 1;
+          const revealTraits = known >= 3 && !!targetNm;
+          const trList = revealTraits ? getOperatorTraits(targetNm, null) : [];
+          const riskTxt = revealRisk ? eraRiskLabel(targetNm) : '所知 ≥ 1 可探明时序风险';
+
+          const disBack = (steps <= -2) ? ' disabled' : '';
+          const disFwd = (steps >= 2) ? ' disabled' : '';
+          const backLbl = steps > 0 ? '◂ 回拨 -3年 (退还所知)' : '◂ 溯往 -3年 (所知+1)';
+          const fwdLbl = steps < 0 ? '▸ 回拨 +3年 (退还所知)' : '▸ 跃迁 +3年 (所知+1)';
           const shiftNote = pendingCost > 0
-            ? '<div class="nc-era-traits" style="color:#ffd875">待生效偏移：' + (steps > 0 ? '+' : '') + (steps * 6) + '年（出发结算 所知 +' + pendingCost + ' · 限 2 档，回拨自动退还）</div>'
-            : '<div class="nc-era-tag" style="margin-top:3px">每节点限拨 ±2 档（±12年），出发时结算所知，未出发前可自由回拨退还</div>';
+            ? '<div class="nc-era-traits" style="color:#ffd875">盲押预约：' + (steps > 0 ? '+' : '') + (steps * 3) + '年（出发结算 所知 +' + pendingCost + ' · 越界将拒改回滚并惩罚）</div>'
+            : '<div class="nc-era-tag" style="margin-top:3px">每档 3 年，限 ±2 档（±6年）；出发后按目标真实年代判定，押早越界扣生命、押晚越界扣精液</div>';
 
           eraBox = '<div class="nc-era-box" id="nc-era-box">'
             + '<div class="nc-era-top">'
-            + '<span class="nc-era-yr">' + (revealYear ? ('泰拉历 ' + yr + ' 年') : '纪元迷雾 · 年份未明') + '</span>'
-            + '<span class="nc-era-tag">' + (revealYear ? eraLabelOfYear(yr) : '所知 ≥ 1 可观测') + '</span>'
+            + '<span class="nc-era-yr">' + (pendingCost > 0 ? ('盲押时序 · ' + (steps > 0 ? '+' : '') + (steps * 3) + ' 年') : '纪元迷雾 · 盲押时序') + '</span>'
+            + '<span class="nc-era-tag">' + (revealRisk ? '已探查区间特征' : '未观测') + '</span>'
             + '</div>'
+            + '<div class="nc-era-axes" style="color:' + (revealRisk ? '#9fd8ff' : '#859ab8') + '">' + this._esc(riskTxt) + '</div>'
             + (revealTraits && trList.length ? '<div class="nc-era-traits">目标气息：' + this._esc(trList.join(' · ')) + '</div>' : '')
-            + (revealYear
-              ? '<div class="nc-era-axes">预计节点三轴：未 <b>' + this._num(axP.未来) + '</b> / 过 <b>' + this._num(axP.过往) + '</b> / 现 <b>' + this._num(axP.现实) + '</b></div>'
-              : '')
-            + (hitTags.length ? '<div class="nc-era-hit">✦ 纪元共鸣：' + this._esc(hitTags.slice(0, 2).join(' · ')) + '</div>' : '')
             + shiftNote
             + '<div class="nc-shift-row">'
             + '<button type="button" class="nc-shift-btn" data-shift="-1"' + disBack + '>' + backLbl + '</button>'
             + '<button type="button" class="nc-shift-btn" data-shift="1"' + disFwd + '>' + fwdLbl + '</button>'
             + '</div></div>';
+
+          // 一次性密文板宣告区（持有至少 1 块时展示，点击切换贴入本场）
+          const ownedCiphers = (v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
+          if (ownedCiphers.length) {
+            const cCap = maxCipherSlots(v);
+            // 过滤掉已不在手头的历史勾选
+            snap.ciphers = snap.ciphers.filter((nm) => ownedCiphers.indexOf(nm) >= 0).slice(0, cCap);
+            const pills = ownedCiphers.map((nm) => {
+              const def = CIPHER_DB[nm];
+              const on = snap.ciphers.indexOf(nm) >= 0;
+              const shortNm = nm.replace(/^密文·/, '');
+              return '<button type="button" class="nc-cipher-pill' + (on ? ' on' : '') + '" data-cipher="' + this._esc(nm) + '" title="' + this._esc((def && def.简述) || nm) + '">'
+                + (on ? '✦ ' : '◇ ') + this._esc(shortNm) + '</button>';
+            }).join('');
+            cipherBox = '<div class="nc-cipher-box" id="nc-cipher-box">'
+              + '<div class="nc-cipher-top"><span>📜 密文板宣告（单场消耗）</span><span>' + snap.ciphers.length + ' / ' + cCap + '</span></div>'
+              + '<div class="nc-cipher-list">' + pills + '</div>'
+              + '</div>';
+          }
         }
 
         return '<div class="nc-head">'
@@ -1573,20 +1920,32 @@
           + (combat ? (this._nodeBaseBoxHTML() + assistBar)
             : (info ? '<div class="nc-info"><span class="nc-info-tag">INFO</span><span>' + this._esc(info) + '</span></div>' : ''))
           + eraBox
+          + cipherBox
           + '<span class="nc-spacer"></span>'
           + '<button class="nc-go" id="nc-go" type="button">出发前往<i>READY TO</i></button>';
       },
 
+      /** 同步刷新确认栏里的主战与协战条（编组台关闭后即刻生效） */
+      _refreshNodeConfirmBase() {
+        try {
+          const el = this.win.document.getElementById('node-confirm');
+          if (!el || !State.nodeConfirm) return;
+          const { type, col, idx } = State.nodeConfirm;
+          el.innerHTML = this._nodeConfirmHTML(type, col, idx);
+          this._bindNodeConfirmEvents(el, type, col, idx);
+        } catch (e) {}
+      },
+
       _openNodeConfirm(type, colIdx, nodeIdx) {
         this._closeNodeConfirm(true);
-        // 每次新打开确认栏先将未出发节点的待生效偏移归零（防止遗留未结账偏移）
+        // 每次新打开确认栏先将未出发节点的待生效偏移与密文勾选归零（防止遗留未结账偏移）
         try {
           if (this._v04NodePreviews) {
             Object.keys(this._v04NodePreviews).forEach((k) => {
               const s = this._v04NodePreviews[k];
-              if (s && s.shiftSteps) {
+              if (s) {
                 s.shiftSteps = 0;
-                if (s.baseYear != null) s.year = s.baseYear;
+                s.ciphers = [];
               }
             });
           }
@@ -1606,6 +1965,8 @@
         if (go) go.onclick = (e) => { e.stopPropagation(); this._confirmEnterNode(); };
         const bx = el.querySelector('#nc-base');
         if (bx) bx.onclick = (e) => { e.stopPropagation(); try { this._openBasePicker(); } catch (err) {} };
+        const axBar = el.querySelector('#nc-assists');
+        if (axBar) axBar.onclick = (e) => { e.stopPropagation(); try { this._openBasePicker(); } catch (err) {} };
         el.querySelectorAll('[data-shift]').forEach((btn) => {
           btn.onclick = (e) => {
             e.stopPropagation();
@@ -1615,28 +1976,46 @@
             const snap = this._ensureNodePreview(type, colIdx, nodeIdx);
             const oldSteps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
             const nextSteps = Math.max(-2, Math.min(2, oldSteps + stepDelta));
-            const baseYr = Number(snap.baseYear != null ? snap.baseYear : snap.year) || 1094;
-            const oldYr = Number(snap.year) || baseYr;
-            const nextYr = Math.max(1075, Math.min(1115, baseYr + nextSteps * 6));
-            if (nextSteps === oldSteps || nextYr === oldYr) {
-              this._toast('已触及该节点可拨动的时序限额（±2 档）');
+            if (nextSteps === oldSteps) {
+              this._toast('已触及单节点盲押限额（±2 档 / ±6 年）');
               return;
             }
             const isRefund = Math.abs(nextSteps) < Math.abs(oldSteps);
             snap.shiftSteps = nextSteps;
-            snap.year = nextYr;
             el.innerHTML = this._nodeConfirmHTML(type, colIdx, nodeIdx);
             this._bindNodeConfirmEvents(el, type, colIdx, nodeIdx);
-            const knNow = Math.trunc(Number((readVars(this.win)['玩家资源'] || {}).所知) || 0);
-            const yrHint = knNow >= 1 ? (' ' + nextYr + ' 年') : (' ' + (nextSteps > 0 ? '+' : '') + (nextSteps * 6) + '年');
+            const yrTxt = nextSteps === 0 ? '原定时序' : ((nextSteps > 0 ? '+' : '') + (nextSteps * 3) + ' 年');
             this._toast(isRefund
-              ? ('已回拨至' + yrHint + '，退还 1 点待结所知（出发待付：' + Math.abs(nextSteps) + '）')
-              : ('已预约拨动至' + yrHint + '（出发时结算 所知 +' + Math.abs(nextSteps) + '）'));
+              ? ('已回拨至 ' + yrTxt + '，退还 1 点待结所知（出发待付：' + Math.abs(nextSteps) + '）')
+              : ('已预约盲押 ' + yrTxt + '（出发时按目标真实年代结算，所知 +' + Math.abs(nextSteps) + '）'));
+          };
+        });
+        el.querySelectorAll('[data-cipher]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            if (State.busyPhase === 'generating' || State.failed) return;
+            const nm = btn.getAttribute('data-cipher');
+            if (!nm) return;
+            const snap = this._ensureNodePreview(type, colIdx, nodeIdx);
+            if (!Array.isArray(snap.ciphers)) snap.ciphers = [];
+            const idxC = snap.ciphers.indexOf(nm);
+            const cCap = maxCipherSlots(readVars(this.win));
+            if (idxC >= 0) {
+              snap.ciphers.splice(idxC, 1);
+            } else {
+              if (snap.ciphers.length >= cCap) {
+                this._toast('本场最多贴入 ' + cCap + ' 块密文板（行政规训 2 件套可扩至 3 块）');
+                return;
+              }
+              snap.ciphers.push(nm);
+            }
+            el.innerHTML = this._nodeConfirmHTML(type, colIdx, nodeIdx);
+            this._bindNodeConfirmEvents(el, type, colIdx, nodeIdx);
           };
         });
       },
 
-      /** 升级版进节点：消费预览切片 + 家电联姻跨时空互召 + 战术提案 + 奇物候选注入 */
+      /** 升级版进节点：盲押 3 年真实判定 + 越界惩罚特效/回滚/电毙判定 + 密文板消耗 + 家电联姻互召 */
       _enterNode(type, colIdx, nodeIdx) {
         if (State.busyPhase === 'generating' || State.failed) return;
         try {
@@ -1662,7 +2041,8 @@
         const snap = this._ensureNodePreview(type, col, seq);
         if (this._v04NodePreviews) delete this._v04NodePreviews[snap.pKey];
         // 仅在真正出发进入节点时，一次性结算最终待生效的时序拨动所知代价（彻底杜绝确认栏来回刷所知）
-        const shiftCost = Math.min(2, Math.abs(Math.trunc(Number(snap.shiftSteps) || 0)));
+        const shiftSteps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
+        const shiftCost = Math.abs(shiftSteps);
         if (shiftCost > 0) {
           writeVars(this.win, (d) => {
             const r = d['玩家资源'] = d['玩家资源'] || {};
@@ -1673,8 +2053,92 @@
         const hiddenEv = snap.hiddenEv;
         const allCarried = !!snap.allCarried;
         const wouldBeName = snap.wouldBeName || '';
-        const year = Number(snap.year) || 1094;
         let preset = snap.basePreset ? JSON.parse(JSON.stringify(snap.basePreset)) : null;
+
+        // 真正进场时才掷出该角色的“原定时间点”，再按角色真实分段年代检验盲押是否成功/跨段/越界
+        const targetNmForEra = (preset && preset.name) ? preset.name : '';
+        const baseYear = (typeof TUTORIAL_MODE !== 'undefined' && TUTORIAL_MODE)
+          ? 1098
+          : rollPersonYear(targetNmForEra);
+        const shiftRes = (type !== '安全屋' && type !== '诡意行商')
+          ? resolveTimeShift(targetNmForEra, baseYear, shiftSteps)
+          : { baseYear, targetYear: baseYear, finalYear: baseYear, status: 'none', penalty: null };
+
+        const year = Number(shiftRes.finalYear) || baseYear;
+        const shiftSucceeded = shiftRes.status === 'ok' || shiftRes.status === 'segment_jump';
+        let timeShiftNote = '';
+
+        if (shiftRes.status === 'segment_jump') {
+          this._toast('时序跨段折跃 → 泰拉历 ' + year + ' 年（多段角色无损跳变）');
+          this._grantMedal('跨段折跃者');
+          timeShiftNote = '\n（时序拨动触发跨段折跃：未发生溢出，节点锁定至泰拉历 ' + year + ' 年。）';
+        } else if (shiftRes.status === 'overflow_early') {
+          this._playTimePenaltyFX('electric', shiftRes, targetNmForEra);
+          let hpAfter = 1;
+          writeVars(this.win, (d) => {
+            const r = d['玩家资源'] = d['玩家资源'] || {};
+            r.核心生命 = Math.max(0, (Number(r.核心生命) || 0) - 1);
+            hpAfter = r.核心生命;
+          });
+          this._grantMedal('高压防萝莉控测试员');
+          this.refreshStats();
+          if (hpAfter <= 0) {
+            this._enterFailedState();
+            try {
+              const fb = this.win.document.getElementById('fail-banner');
+              if (fb) {
+                const tEl = fb.querySelector('.fb-title');
+                const sEl = fb.querySelector('.fb-sub');
+                if (tEl) tEl.textContent = '⚡ 本局已失败 · 时序伦理熔断';
+                if (sEl) sEl.innerHTML = '我电死你个萝莉控！<br>盲押时间跌破<' + this._esc(cleanName(targetNmForEra || '目标')) + '>最早年代下限，核心生命归零当场电毙。';
+              }
+            } catch (e) {}
+            return;
+          }
+          timeShiftNote = '\n【时序伦理熔断】盲押往昔跌破目标最早年代下限（触发高压防萝莉控电击，核心生命已 -1，前端已扣费勿重扣；修改已被拒绝并强制回滚至原定 ' + year + ' 年）。';
+        } else if (shiftRes.status === 'overflow_late') {
+          this._playTimePenaltyFX('overflow', shiftRes, targetNmForEra);
+          let lostM = 0;
+          writeVars(this.win, (d) => {
+            const r = d['玩家资源'] = d['玩家资源'] || {};
+            const curM = Number(r.精液) || 0;
+            lostM = Math.min(curM, 8);
+            r.精液 = curM - lostM;
+          });
+          this._grantMedal('服务器内存溢出');
+          this.refreshStats();
+          timeShiftNote = '\n【泰拉服务器#0 数据溢出】盲押未来超出目标年代上限（扣除 ' + lostM + ' 精液修复费，前端已扣费勿重扣；修改已被拒绝并强制回滚至原定 ' + year + ' 年）。';
+        }
+
+        // 消费玩家在地图确认栏勾选的一次性密文板
+        const plantedCiphers = [];
+        let cipherRefundNote = '';
+        if (type !== '安全屋' && type !== '诡意行商' && Array.isArray(snap.ciphers) && snap.ciphers.length) {
+          const vPreC = readVars(this.win);
+          const cCap = maxCipherSlots(vPreC);
+          const cdsPreC = vPreC['收藏品'] || {};
+          const hasAdminSet = hasRelicInBag(cdsPreC, '移动城市违停罚单') && hasRelicInBag(cdsPreC, '人事部保密协议复印件');
+          writeVars(this.win, (d) => {
+            const cb = d['$密文板'] = (d['$密文板'] && typeof d['$密文板'] === 'object') ? d['$密文板'] : { 持有: [], 离场计数: 0 };
+            const bag = Array.isArray(cb.持有) ? cb.持有.slice() : [];
+            snap.ciphers.slice(0, cCap).forEach((nm) => {
+              const i = bag.indexOf(nm);
+              if (i >= 0) {
+                bag.splice(i, 1);
+                plantedCiphers.push(nm);
+              }
+            });
+            cb.持有 = bag;
+            if (hasAdminSet && plantedCiphers.length > 0) {
+              const r = d['玩家资源'] = d['玩家资源'] || {};
+              const gain = plantedCiphers.length * 4;
+              r.精液 = (Number(r.精液) || 0) + gain;
+              cipherRefundNote = '\n（《行政规训》2 件套生效：消耗 ' + plantedCiphers.length + ' 块密文板，自动返还精液 +' + gain + '，前端已入账。）';
+            }
+          });
+          if (plantedCiphers.length >= 2) this._grantMedal('密文宣告者');
+        }
+
         if (preset && !(typeof TUTORIAL_MODE !== 'undefined' && TUTORIAL_MODE)) {
           preset = applyYouthWeakness(preset, preset.name || '', year);
         }
@@ -1740,6 +2204,7 @@
                 op.特质 = getOperatorTraits(summonWho, op);
               });
               try { this._syncPresence(this.win, [summonWho]); } catch (e) {}
+              this._grantMedal('排期婚庆司仪');
               marriageSummonNote = '\n【奇物联动·排期联姻】《滚筒洗衣机》与《大功率吹风机》共鸣生效：<' + summonWho + '>已跨时空直接作为你的新婚活化协战干员入队并抵达现场（前端已将其写入 干员编队，本回复中请为她补齐外貌与色情设定细节，并与在场的另一位猎手展开“素未谋面却已共同完婚”的反差互动）。';
             }
           }
@@ -1772,10 +2237,15 @@
         writeVars(this.win, (d) => {
           const sl = d['$切片'] = d['$切片'] || {};
           sl.$上一节点年份 = prevYear;
+          sl.$拨动成功 = shiftSucceeded;
+          sl.$本场密文 = plantedCiphers;
           sl.$候选奇物 = relicOffers.map((r) => r.name);
           const a = d['行动'] = d['行动'] || {};
           a.额外探索 = false; a.原定目标 = '';
         });
+        if (prevYear > 0 && year < prevYear && hasRelicInBag(readVars(this.win)['收藏品'] || {}, '逆时序车票')) {
+          this._grantMedal('逆流旅人');
+        }
 
         this._recomputeLongPool();
         const vv = readVars(this.win);
@@ -1859,6 +2329,8 @@
           ? (pendingNote ? pendingNote + '\n' : '') + this._sys('你进入了<普瑞赛斯>的诡意行商节点（' + nodeId + '）。' + shopOffersTxt + noviceTxt + startFixTxt + tail)
           : (pendingNote ? pendingNote + '\n' : '') + this._sys('你携带着' + (base ? ('<' + entryName + '>') : '（孤身）') + assistTxt + '，进入「' + type + '」（' + nodeId + '）。'
             + (encounter ? '\n此间遭遇了 ' + year + ' 年的<' + encounter.name + '>。' : '')
+            + timeShiftNote
+            + cipherRefundNote
             + safehouseAutoHealNote
             + marriageSummonNote
             + shopOffersTxt
@@ -1954,7 +2426,44 @@
                 bonusNotes.push('《萨卡兹祖传欠条》抵债：精液 +10');
               }
             }
+            // 密文·公开处刑绩效考评：作战胜后额外 +8 精液
+            const curCiphers = Array.isArray((d['$切片'] || {}).$本场密文) ? d['$切片'].$本场密文 : [];
+            if (isCombatLeave && curCiphers.indexOf('密文·公开处刑绩效考评') >= 0) {
+              r.精液 = (Number(r.精液) || 0) + 8;
+              bonusNotes.push('《密文·公开处刑绩效考评》年终奖：精液 +8');
+            }
+            // 密文板补给掉落（持有上限 6 块）
+            const cb = d['$密文板'] = (d['$密文板'] && typeof d['$密文板'] === 'object') ? d['$密文板'] : { 持有: [], 离场计数: 0 };
+            if (!Array.isArray(cb.持有)) cb.持有 = [];
+            cb.离场计数 = (Number(cb.离场计数) || 0) + 1;
+            const addCipher = (reason) => {
+              if (cb.持有.length >= 6) return;
+              const nc = rollRandomCipher(cb.持有);
+              if (nc) {
+                cb.持有.push(nc);
+                bonusNotes.push(reason + '获赠密文板「' + nc + '」');
+              }
+            };
+            if (typeLabel === '险路恶敌' || typeLabel === '安全屋') {
+              addCipher(typeLabel + '补给');
+            } else if (typeLabel === '作战' || typeLabel === '紧急作战') {
+              const prob = hasRelicInBag(cdsNow, '公招保底凭证') ? 0.65 : 0.35;
+              if (Math.random() < prob) addCipher('战后搜寻');
+            }
+            if (hasRelicInBag(cdsNow, '罗德岛工牌挂绳') && cb.离场计数 % 2 === 0) {
+              addCipher('《罗德岛工牌挂绳》');
+            }
           });
+          // 离场蚀刻章检查
+          const vPostL = readVars(this.win);
+          const hpNow = Number((vPostL['玩家资源'] || {}).核心生命) || 0;
+          const monNow = Number((vPostL['玩家资源'] || {}).精液) || 0;
+          if (isCombatLeave && hasRelicInBag(cdsNow, '诸王的冠冕') && hasRelicInBag(cdsNow, '国王的新枪') && hpNow <= 2) {
+            this._grantMedal('王权绝境');
+          }
+          if (typeLabel === '险路恶敌' && hpNow === 1) this._grantMedal('刀尖舔血');
+          if (monNow >= 80) this._grantMedal('资信大亨');
+          if (getActiveAssists(vPostL).length >= 3) this._grantMedal('百变编组官');
           if (bonusNotes.length) {
             State.pendingLeaveNote = (State.pendingLeaveNote ? State.pendingLeaveNote + '\n' : '')
               + this._sys('离场结算（前端已自动入账，无需重复修改资源）：' + bonusNotes.join('；') + '。');
@@ -2001,6 +2510,7 @@
               try { Tut.onGameCleared(); } catch (e) {}
             }
           });
+          this._grantMedal('初抵终局');
           this.refreshStats();
           this._uiAlert('🎉 通关完成！' + archived + ' 名活化干员已归入永久标本库（时间线 #' + runTid + '）。', '终局归档');
           this.switchView('out_of_game');
@@ -2074,6 +2584,7 @@
                   sl.$强袭 = useOd;
                   sl.$破防档 = bt.breakTier;
                 });
+                if (bt.breakTier === 2) this._grantMedal('超额崩坏大师');
                 const tierDesc = bt.breakTier === 2
                   ? '【超额崩坏】深层常识重构生效（敌方有效量化压制至 ' + bt.eq + '，有效痴愚削至 ' + bt.folly + '）'
                   : (bt.breakTier === 1

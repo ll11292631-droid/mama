@@ -29,6 +29,17 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
       if (!bag || typeof bag !== 'object' || !kw) return false;
       return Object.keys(bag).some((k) => String(k || '').includes(kw));
     },
+    YOUTH_WEAKNESS_EXEMPT: new Set(['凯尔希', '令', '水月']),
+    eraRanges: (nm) => {
+      const m = {
+        '洁尔佩塔': [[1333, 1333]],
+        '丰川祥子': [[1099, 1099]],
+        '铃兰': [[1097, 1108]],
+        '水月': [[1097, 1108], [1296, 2325]],
+        '凯尔希': [[-10000, -5700], [15, 16], [896, 898], [1031, 1090], [1091, 1108]],
+      };
+      return m[nm] || [[1094, 1108]];
+    },
     diffCtx: (lv) => ({
       lv,
       decay: [0.85, 0.82, 0.80, 0.78, 0.75, 0.72, 0.70][lv] || 0.80,
@@ -41,15 +52,18 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   };
   vm.createContext(ctx);
   vm.runInContext(
-    coreSrc + '\nthis.__API__ = { RELIC_DB, CUSTOM_RELIC_DB, CUSTOM_OPERATOR_TRAITS, getOperatorTraits, hasTrait, maxAssistSlots, getActiveAssists, computeV04PoolAndBattle, rollRelicOffers, buildTacticalProposals };',
+    coreSrc + '\nthis.__API__ = { RELIC_DB, CIPHER_DB, MEDAL_DB, CP_PAIRS, CUSTOM_RELIC_DB, CUSTOM_OPERATOR_TRAITS, getOperatorTraits, hasTrait, maxAssistSlots, maxCipherSlots, getActiveAssists, resolveTimeShift, eraRiskLabel, findActiveCpPairs, computeV04PoolAndBattle, rollRelicOffers, buildTacticalProposals };',
     ctx
   );
   const api = ctx.__API__;
 
-  assert.ok(Object.keys(api.RELIC_DB).length >= 26, '内置奇物库应 ≥ 26 件');
-  ok(`内置奇物库加载完成 (${Object.keys(api.RELIC_DB).length} 件)`);
+  assert.equal(Object.keys(api.RELIC_DB).length, 34, '内置奇物库应为 34 件');
+  assert.equal(Object.keys(api.CIPHER_DB).length, 12, '一次性密文板库应为 12 块');
+  assert.equal(Object.keys(api.MEDAL_DB).length, 12, '跨局蚀刻章库应为 12 枚');
+  assert.equal(api.CP_PAIRS.length, 12, '轻量 CP 侧写表应为 12 组');
+  ok(`核心内容库加载完成：奇物 ${Object.keys(api.RELIC_DB).length} 件 / 密文板 ${Object.keys(api.CIPHER_DB).length} 块 / 蚀刻章 ${Object.keys(api.MEDAL_DB).length} 枚 / CP 侧写 ${api.CP_PAIRS.length} 组`);
 
-  // 1a. 闭环人体工学指南 + 长尾特质
+  // 1a. 人体工学长尾养护册（兼容旧名 闭环人体工学指南）+ 密文·闭环人体工学
   assert.equal(api.hasTrait('陈', null, '长尾'), true, '陈应具长尾特质');
   assert.equal(api.hasTrait('铃兰', null, '长尾'), true, '铃兰应具长尾特质');
   const baseState = {
@@ -65,15 +79,52 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
     _探索进程: { $当前层数: 2, $基底干员: '阿米娅' },
     $难度: { 档位: 1, 分队: '后勤分队' },
     $衰减档: 0.82,
-    $切片: { $active: true, $nodeData: { type: '作战' }, $当前时间点: 1098, $当前敌方: '陈', $上一节点年份: 1102 },
+    $切片: { $active: true, $nodeData: { type: '作战' }, $当前时间点: 1098, $当前敌方: '陈', $上一节点年份: 1102, $本场密文: ['密文·闭环人体工学'] },
   };
   const rTail = api.computeV04PoolAndBattle(baseState, { chosenAxis: '现实', overdrive: false });
-  assert.equal(rTail.enemy.effPoll.现实, 50, '长尾敌方现实抗性应 -25 (75->50)');
-  assert.ok(rTail.scenes.some((s) => s.includes('尾羽闭环规程')), '应激活尾羽闭环反差场效');
+  assert.equal(rTail.enemy.effPoll.现实, 25, '长尾养护册(-25) + 密文闭环(-25) 应削现实抗性至 25');
+  assert.ok(rTail.scenes.some((s) => s.includes('尾羽闭环规程')), '应激活一次性密文·尾羽闭环规程');
   assert.ok(rTail.battle.breakTier === 2, '现实大幅压制应触发超额崩坏(tier=2)');
   assert.equal(rTail.battle.eq, 2, '超额崩坏敌方有效量化应 ×0.25 (8->2)');
   assert.equal(rTail.battle.folly, 0, '超额崩坏敌方有效痴愚应 -1 (1->0)');
-  ok('闭环人体工学指南：[长尾]抗性 -25、底盘加算、超额崩坏 ×0.25 & 痴愚 -1 验证通过');
+  ok('长尾养护册(兼容别名) + 一次性密文·闭环人体工学 + 超额崩坏 ×0.25 & 痴愚 -1 验证通过');
+
+  // 1a2. 盲押 3 年时序拨动判定：单点必炸 / 押早电击回滚 / 押晚溢出回滚 / 多段无损跨段
+  const rEarlyLoli = api.resolveTimeShift('铃兰', 1098, -2); // 1098 - 6 = 1092 < 1097
+  assert.equal(rEarlyLoli.status, 'overflow_early');
+  assert.equal(rEarlyLoli.finalYear, 1098, '押早越界必须拒绝修改并回退至原定年份 1098');
+  assert.equal(rEarlyLoli.penalty.hpLoss, 1);
+  assert.ok(rEarlyLoli.penalty.msg.includes('我电死你个萝莉控'));
+
+  const rLate = api.resolveTimeShift('铃兰', 1107, 1); // 1107 + 3 = 1110 > 1108
+  assert.equal(rLate.status, 'overflow_late');
+  assert.equal(rLate.finalYear, 1107, '押晚越界必须拒绝修改并回退至原定年份 1107');
+  assert.equal(rLate.penalty.moneyLoss, 8);
+
+  const rSingle1 = api.resolveTimeShift('洁尔佩塔', 1333, -1);
+  const rSingle2 = api.resolveTimeShift('丰川祥子', 1099, 1);
+  assert.equal(rSingle1.status, 'overflow_early', '洁尔佩塔单点敢拨早必炸');
+  assert.equal(rSingle2.status, 'overflow_late', '丰川祥子单点敢拨晚必炸');
+
+  const rSegJump = api.resolveTimeShift('水月', 1107, 1); // 1107+3=1110 落在 [1097,1108] 与 [1296,2325] 空隙 -> 无损跳至 1296
+  assert.equal(rSegJump.status, 'segment_jump', '多段角色水月跨段不得挨打，应触发无损跳变');
+  assert.equal(rSegJump.finalYear, 1296);
+  assert.equal(rSegJump.penalty, null);
+  ok('盲押 3 年时序拨动：单点必炸 / 押早高压电击回滚 / 押晚数据溢出回滚 / 多段跨段无损跳变全部通过');
+
+  // 1a3. 行政规训 2 件套扩充密文槽至 3 + 密文·被划掉的资深标签 + 轻量 CP 侧写
+  const cpState = JSON.parse(JSON.stringify(baseState));
+  cpState.干员编队['星熊'] = { 状态: '活化', 已晋升: true, 协战: true, 去量化: 7, 污染: { 未来: 60, 过往: 60, 现实: 60 } };
+  cpState.收藏品 = {
+    '移动城市违停罚单': { 描述: 'x', 类型: '三维固定' },
+    '人事部保密协议复印件': { 描述: 'x', 类型: '三维固定' },
+  };
+  cpState.$切片.$本场密文 = ['密文·被划掉的资深标签'];
+  assert.equal(api.maxCipherSlots(cpState), 3, '行政规训 2 件套应把单场密文槽扩至 3');
+  const rCp = api.computeV04PoolAndBattle(cpState, {});
+  assert.equal(rCp.enemy.rawQuant, 7, '密文·被划掉的资深标签应使敌方量化 -1 (8->7)');
+  assert.ok(rCp.scenes.some((s) => s.includes('可选侧写·切忌硬凑') && s.includes('<陈>与<星熊>')), '陈×星熊同场应触发轻量可选 CP 侧写');
+  ok('行政规训 2 件套(3密文槽) + 密文·被划掉的资深标签 + 陈×星熊轻量可选 CP 侧写验证通过');
 
   // 1b. 家电联姻单件 & 两件套（提丰 × 莱伊）
   const washerOnly = JSON.parse(JSON.stringify(baseState));
@@ -104,6 +155,7 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   // 1d. 强袭注入逆转未破防轴
   const odTest = JSON.parse(JSON.stringify(baseState));
   odTest.收藏品 = {};
+  odTest.$切片.$本场密文 = [];
   odTest.敌方库['陈'].污染 = { 未来: 85, 过往: 85, 现实: 85 };
   const rNoOd = api.computeV04PoolAndBattle(odTest, { chosenAxis: '现实', overdrive: false });
   const rWithOd = api.computeV04PoolAndBattle(odTest, { chosenAxis: '现实', overdrive: true });
@@ -134,6 +186,10 @@ for (const f of ['index_new.js', 'jczl_workshop.js', 'tutorial_v2.js']) {
   const code = fs.readFileSync(path.join(DIR, f), 'utf8');
   assert.ok(code.length > 50000, `${f} 内容过短`);
   assert.ok(!/<\/script>/i.test(code), `${f} 含有裸 </script>`);
+  if (f === 'index_new.js') {
+    assert.ok(!code.includes('异象·海嗣灭世'), '不应渲染隐藏世界线提醒徽标');
+    assert.ok(!code.includes('◈ 锚定：海嗣灭世'), '收藏品卡片不应剧透隐藏世界线锚定标签');
+  }
   ok(`${f} (${code.length} 字节) 安全校验通过`);
 }
 

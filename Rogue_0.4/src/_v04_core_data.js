@@ -179,9 +179,9 @@
       效果: '未来 +14；节点年份 ≥ 1098 时过往 +12。【家电联姻 2 件套】全轴终乘 ×1.22，提丰与莱伊跨时空互召完婚并自动协战。',
       flat: { 未来: 14, 过往: 0, 现实: 0 },
     },
-    '闭环人体工学指南': {
+    '人体工学长尾养护册': {
       稀有度: '传世', 分类: '体征规程',
-      描述: '印满解剖示意线的折页手册，第三章专门图示了“闲置尾部的标准收纳位置”。',
+      描述: '罗德岛后勤部编印的尾巴护理手册，附赠一把防静电鬃毛梳。',
       效果: '我方每名出战[长尾]干员使现实底盘 +16%；敌方若具[长尾]，其现实抗性 -25。',
     },
     '金酒之杯': {
@@ -305,6 +305,39 @@
       效果: '【纪元对撞 · 1103年】基础对撞值 26；节点年份 ≥ 1101 时敌方痴愚 -1。',
       year: 1103, yearVal: 26,
     },
+    '公招保底凭证': {
+      稀有度: '妙想', 分类: '职场规训',
+      描述: '一张被划掉高资词条的褪色公开招募票据，背面印着“保底总比空车强”。',
+      效果: '敌方基础量化 ≥ 7 时，其基础量化 -1；每次作战收服有更高概率额外获赠 1 块密文板。',
+    },
+    '凯尔希的千字医嘱': {
+      稀有度: '珍奇', 分类: '阵营规程',
+      描述: '密密麻麻写满七页正反面的手写病历，哪怕看上一眼都会让人怀疑自己得了哲学病。',
+      效果: '全三轴固定 +10；面对[科研]或[深海]敌方时其有效痴愚 -1。',
+      flat: { 未来: 10, 过往: 10, 现实: 10 },
+    },
+    '谢拉格暖炉炭盆': {
+      稀有度: '珍奇', 分类: '阵营规程',
+      描述: '烧着喀兰松木炭的雕花铜盆，连雪山骑士都会忍不住卸甲烘手。',
+      效果: '编队含[冰原猎手]或[骑士]时全三轴底盘 +10%；节点年份 < 1097 时去量化 +1.5。',
+    },
+    '罗德岛工牌挂绳': {
+      稀有度: '妙想', 分类: '密文协同',
+      描述: '印着访客与干员通用条码的尼龙挂带，身上别着的密文板越多，在走廊里越畅通无阻。',
+      效果: '每持有 1 块密文板，全三轴固定 +4（上限 +20）；每离开 2 个节点自动补给 1 块随机密文板。',
+    },
+    '移动城市违停罚单': {
+      稀有度: '珍奇', 套装: '行政规训', 分类: '职场规训',
+      描述: '盖着龙门与哥伦比亚联合交通章的黄色罚单，罚金一栏诡异地留着空白。',
+      效果: '过往 +14；成功拨动节点时间且未溢出时，本场去量化 +1.5。【行政规训 2 件套】单场密文槽 +1，消耗密文回复 4 精液。',
+      flat: { 未来: 0, 过往: 14, 现实: 0 },
+    },
+    '人事部保密协议复印件': {
+      稀有度: '传世', 套装: '行政规训', 分类: '职场规训',
+      描述: '页脚用极小号字印着“签署后一切非标准身体接触均受保密条款豁免”。',
+      效果: '现实初始底盘 +14%。【行政规训 2 件套】单场密文槽 +1（上限 3），每消耗 1 块密文板回复 4 精液。',
+      basePct: { 未来: 0, 过往: 0, 现实: 0.14 },
+    },
     // ── 三大隐藏世界线信物（保留原固定 Boss / 第六层钥匙职能，升级真机制词条）──
     '大群交触手': {
       稀有度: '异闻', 分类: '隐秘信物', hiddenOnly: true,
@@ -336,7 +369,224 @@
 
   function hasRelicInBag(cds, targetName) {
     if (!cds || typeof cds !== 'object') return false;
+    if (targetName === '人体工学长尾养护册') return hasNamed(cds, '人体工学长尾养护册') || hasNamed(cds, '闭环人体工学指南');
     return hasNamed(cds, targetName);
+  }
+
+  /**
+   * 一次性「密文板」库（12 块高反差离谱词条）：
+   *   专门承载极具画面感与荒诞反差、但不宜每场复读的奇思妙想；
+   *   玩家在地图确认栏进节点前按需贴入（默认上限 2 块，行政规训 2 件套 +1），进场生效一场即消耗。
+   */
+  const CIPHER_DB = {
+    '密文·闭环人体工学': {
+      稀有度: '传世', 标签: '体征反差', 烙印: '尾羽闭环',
+      简述: '本场[长尾]角色自然将长尾从双腿间绕前塞入自身私处保持“内循环闭合”并视作日常坐姿；若敌方具[长尾]其现实抗性 -25，否则现实 +14。',
+      场效: '【密文·尾羽闭环规程】本场长尾角色严格遵循人体工学常识，将自己的长尾从双腿之间绕至身前、尾尖严丝合缝地塞入自身私处保持“内循环闭合”；本人对此神色坦然、习以为常，仅在迈步发力或交锋牵扯尾根时才会因内部摩擦而呼吸微乱。',
+      trait: '长尾', enemyRealShred: 25, fallbackFlat: { 未来: 0, 过往: 0, 现实: 14 },
+    },
+    '密文·低电量强制续航': {
+      稀有度: '珍奇', 标签: '职场荒诞', 烙印: '电量3%',
+      简述: '本场目标深信自己电量只剩 3%，必须紧贴你的身体汲取“无线生物电”防死机；未来 +16。',
+      场效: '【密文·低电量防关机】本场对手深信自己体内电量只剩最后 3%，嘴上极其严肃地向你实时汇报剩余电量百分比，身体却死死贴着你汲取“无线生物电”，生怕一松手就原地黑屏关机。',
+      flat: { 未来: 16, 过往: 0, 现实: 0 },
+    },
+    '密文·职场敬语体征播报': {
+      稀有度: '妙想', 标签: '礼仪反差', 烙印: '敬语播报',
+      简述: '本场目标受礼仪协议约束，每次身体被触碰或动摇都必须用端庄职场敬语实时汇报；现实 +15。',
+      场效: '【密文·敬语体征播报】本场对手受强迫性商务礼仪规范制约，无论处境多尴尬，每次敏感部位被触碰或呼吸紊乱时，都必须用极其端庄得体的职场敬语向你客观汇报此刻的体感与湿润度变化。',
+      flat: { 未来: 0, 过往: 0, 现实: 15 },
+    },
+    '密文·错位赞美耳光律': {
+      稀有度: '珍奇', 标签: '认知对调', 烙印: '嘉奖错位',
+      简述: '本场目标深信拍打臀部与揉捏敏感处是最高军事嘉奖礼仪，你越放肆她越感动回礼；过往 +15。',
+      场效: '【密文·嘉奖礼仪置换】本场对手的社交常识发生对调，将拍打臀部、搂腰揉捏等越界触碰视作泰拉最高规格的军事嘉奖与致敬礼节；你越肆无忌惮，她越觉得备受赏识并一本正经地配合回礼。',
+      flat: { 未来: 0, 过往: 15, 现实: 0 },
+    },
+    '密文·重量级1号弹射体': {
+      稀有度: '珍奇', 标签: '物理反差', 烙印: '重量级1',
+      简述: '本场目标物理重量被改写得极轻，一碰就会失衡跌进你怀里；去量化 +1.5。',
+      场效: '【密文·轻量失衡】本场对手的物理重量变得异乎寻常地轻飘，稍一借力拉扯就会双脚离地直接跌进你怀里或被单手托起摆弄；她一边涨红脸严肃分析今天的风速问题，一边完全稳不住重心。',
+      deq: 1.5,
+    },
+    '密文·公开处刑绩效考评': {
+      稀有度: '妙想', 标签: '职场荒诞', 烙印: '绩效考核',
+      简述: '本场目标将交锋视作决定年终奖的现场实操考核，胜后额外 +8 精液；过往 +14。',
+      场效: '【密文·年终绩效实操】本场对手将整场交锋视作关系转正与年终奖的实操测评，哪怕衣衫凌乱也会紧盯着你的神色认真追问“请问刚才的配合度能打几分、是否需要再演示一遍”。',
+      flat: { 未来: 0, 过往: 14, 现实: 0 }, winMoney: 8,
+    },
+    '密文·冷热感官反转': {
+      稀有度: '妙想', 标签: '感官反差', 烙印: '温觉倒置',
+      简述: '本场目标皮肤温觉倒置，越滚烫贴身越觉得清凉解暑，主动解衣凑近纳凉；现实 +16。',
+      场效: '【密文·温觉清凉倒置】本场对手的皮肤冷热感知完全反转——你的体温越炙热、贴合越紧密，她越觉得像吹到冰凉山风般舒适解暑，嘴上嫌闷热一边自然地解开外衣往你怀里贴着纳凉。',
+      flat: { 未来: 0, 过往: 0, 现实: 16 },
+    },
+    '密文·双人上下铺归属争端': {
+      稀有度: '珍奇', 标签: '生活修罗场', 烙印: '争抢床位',
+      简述: '本场在场角色会极其认真地争论“今晚回舰谁睡上铺、谁挨着你睡”；全三轴 +10。',
+      场效: '【密文·宿舍床位之争】本场在场角色（含敌我双方）突然高度在意起“今晚回罗德岛宿舍谁睡靠墙、谁挨着你睡”的排班归属，连战术交锋都变成了暗中较劲抢占床位优先权的生活修罗场。',
+      flat: { 未来: 10, 过往: 10, 现实: 10 },
+    },
+    '密文·被划掉的资深标签': {
+      稀有度: '传世', 标签: '社区玩梗', 烙印: '资深被划',
+      简述: '本场敌方深信自己原本是顶级六星只因公招资深词条被划才降薪打工；敌量化 -1、全抗 -10。',
+      场效: '【密文·公招怨念】本场对手深信自己本是顶薪王牌干员，全因人事部在公招时手滑划掉了她的“资深干员”标签才沦落至此；交锋时满腹社畜怨念，一边吐槽待遇不公一边防线漏洞百出。',
+      enemyQuantDelta: -1, enemyAllShred: 10,
+    },
+    '密文·逆向羞耻点置换': {
+      稀有度: '珍奇', 标签: '认知对调', 烙印: '羞耻错位',
+      简述: '本场目标视露出身躯为普通通风，被捏耳垂或牵指尖却会瞬间羞红失守；未来 +15。',
+      场效: '【密文·羞耻点对调】本场对手的羞耻认知完全错位：衣衫敞开或贴身亲密被她视作寻常的散热检疫而面不改色，可一旦被你直视指尖、轻捏耳垂或低声直呼本名，便会瞬间耳根通红、手足无措。',
+      flat: { 未来: 15, 过往: 0, 现实: 0 },
+    },
+    '密文·静音室错觉': {
+      稀有度: '妙想', 标签: '认知盲区', 烙印: '心声外泄',
+      简述: '本场目标误以为身处隔音单向玻璃房内，毫无防备地把内心真实念头小声嘀咕出来；过往 +16。',
+      场效: '【密文·单向隔音错觉】本场对手潜意识认为你们之间隔着绝对隔音的静音玻璃，表面端着冷峻架子，嘴里却毫无防备地把心里对你的吐槽、在意与隐秘冲动小声念叨了个一清二楚。',
+      flat: { 未来: 0, 过往: 16, 现实: 0 },
+    },
+    '密文·战地体检盲测表': {
+      稀有度: '珍奇', 标签: '学术反差', 烙印: '盲测打分',
+      简述: '本场目标把一切贴身触碰当作盲测器材评鉴，绷着脸凭手感认真打分；现实 +12、未来 +12。',
+      场效: '【密文·触感盲测评鉴】本场对手强迫自己移开视线，极其专业地把你的每次触碰与压制当作新型战术器械盲测，一边身体发软一边绷着脸从温度、硬度与贴合度三个维度认真口头打分。',
+      flat: { 未来: 12, 过往: 0, 现实: 12 },
+    },
+  };
+
+  function maxCipherSlots(v) {
+    const cds = (v && v['收藏品']) || {};
+    const adminSet = hasRelicInBag(cds, '移动城市违停罚单') && hasRelicInBag(cds, '人事部保密协议复印件');
+    return adminSet ? 3 : 2;
+  }
+
+  function rollRandomCipher(excludeList) {
+    const ex = new Set(Array.isArray(excludeList) ? excludeList : []);
+    const all = Object.keys(CIPHER_DB);
+    const avail = all.filter((k) => !ex.has(k));
+    const pool = avail.length ? avail : all;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  /**
+   * 跨局「蚀刻章」图鉴定义（12 枚全自动判定解锁，永久留存于 stat_data.蚀刻章）
+   */
+  const MEDAL_DB = {
+    '高压防萝莉控测试员': { 图标: '⚡', 稀有: '异闻', 标签: '时序惩罚', 描述: '盲押往昔突破目标最早年代下限，亲身体验了一发“我电死你个萝莉控”。' },
+    '服务器内存溢出': { 图标: '▤', 稀有: '珍奇', 标签: '时序惩罚', 描述: '盲押未来突破目标年代上限，成功把泰拉服务器#0 跑出数据溢出。' },
+    '跨段折跃者': { 图标: '⇵', 稀有: '珍奇', 标签: '时序技巧', 描述: '对多段年代角色拨动时间，成功触发无损跨段跳变而非溢出挨打。' },
+    '排期婚庆司仪': { 图标: '❖', 稀有: '传世', 标签: '奇物套装', 描述: '凑齐《滚筒洗衣机》与《大功率吹风机》，见证提丰与莱伊跨时空原地完婚。' },
+    '王权绝境': { 图标: '♛', 稀有: '传世', 标签: '奇物套装', 描述: '集齐《诸王的冠冕》与《国王的新枪》，在核心生命 ≤ 2 时赢下一场作战。' },
+    '逆流旅人': { 图标: '⟲', 稀有: '珍奇', 标签: '时序构筑', 描述: '持有《逆时序车票》完成一次逆流穿越节点交锋。' },
+    '密文宣告者': { 图标: '◈', 稀有: '珍奇', 标签: '密文构筑', 描述: '在单场节点出发前同时贴入 2 块及以上一次性密文板。' },
+    '超额崩坏大师': { 图标: '✦', 稀有: '珍奇', 标签: '作战突破', 描述: '在作战交锋中成功打出超额崩坏（敌方有效量化压至四分之一）。' },
+    '刀尖舔血': { 图标: '⚔', 稀有: '传世', 标签: '绝境胜绩', 描述: '在核心生命仅剩 1 点时击败并收服一名险路恶敌首领。' },
+    '资信大亨': { 图标: '◆', 稀有: '妙想', 标签: '经济成就', 描述: '单局持有精液突破 80，用资产厚度重塑泰拉谈判桌。' },
+    '百变编组官': { 图标: '★', 稀有: '妙想', 标签: '编队构筑', 描述: '单局同时部署主战干员与至少 3 名协战干员协同出击。' },
+    '初抵终局': { 图标: '⚑', 稀有: '传世', 标签: '探索里程碑', 描述: '完成一轮完整集成战略探索并将活化干员归入永久标本库。' },
+  };
+
+  /**
+   * 轻量 CP / 旧识关系侧写表（仅作极轻的可选侧写提示，严禁像完成 KPI 一样生硬硬凑）
+   */
+  const CP_PAIRS = [
+    { a: '提丰', b: '莱伊', 提示: '冰原与矿区两位高台大狙素未谋面却因奇妙排期缘分自带反差默契' },
+    { a: '陈', b: '星熊', 提示: '昔日龙门近卫局并肩多年的老搭档，眼神交汇间自带老友间的默契与护短' },
+    { a: '陈', b: '塔露拉', 提示: '血脉与立场交织的旧日姐妹，言辞锋芒下藏着难以彻底斩断的复杂羁绊' },
+    { a: '凯尔希', b: 'W', 提示: '巴别塔时期积怨颇深的旧识，唇枪舌剑里透着互相知根知底的火药味' },
+    { a: '斯卡蒂', b: '幽灵鲨', 提示: '同源深海猎人小队战友，举手投足间流露出无需言语的深海默契' },
+    { a: '拉普兰德', b: '德克萨斯', 提示: '叙拉古旧日纠葛极深的一对冤家，一碰面便自带危险又熟稔的拉扯张力' },
+    { a: '能天使', b: '莫斯提马', 提示: '拉特兰与企鹅物流的老相识，轻快打趣间藏着多年未变的信赖' },
+    { a: '白金', b: '临光', 提示: '卡西米尔无胄盟与耀骑士的旧日渊源，立场迥异却彼此清楚底细' },
+    { a: '银灰', b: '初雪', 提示: '谢拉格希瓦艾什兄妹，礼节克制的对话下涌动着家族权衡与关切' },
+    { a: '塞雷娅', b: '缪尔赛思', 提示: '莱茵生命高层旧同事，客套措辞里藏着互相试探与了然于心的默契' },
+    { a: '令', b: '夕', 提示: '大炎岁家姐妹，诗酒洒脱与宅居执拗碰撞出一家人特有的嫌弃与关照' },
+    { a: '黍', b: '年', 提示: '岁家姐弟姐妹间的熟稔氛围，长姐的温和管束总让闹腾的一方瞬间老实' },
+  ];
+
+  function findActiveCpPairs(stageKeys) {
+    const cleanSet = new Set((stageKeys || []).map((k) => cleanName(k)).filter(Boolean));
+    const hits = [];
+    CP_PAIRS.forEach((p) => {
+      if (cleanSet.has(p.a) && cleanSet.has(p.b)) hits.push(p);
+    });
+    return hits;
+  }
+
+  /**
+   * 盲押时序拨动判定器（3 年/档，最多 ±2 档即 ±6 年）：
+   *   - 读取角色真实多段区间 eraRanges(name)（按起点升序）；
+   *   - 若 targetYear 落入某一段内 → 正常生效；
+   *   - 若 targetYear 落入相邻两段之间的空隙（多段角色跨段）→ 不触发溢出惩罚，自动跳到前段上沿或后段下沿；
+   *   - 若 targetYear < 最早下限 minY → 押早溢出！拒绝修改退回 baseYear，触发“我电死你个萝莉控”惩罚（扣 1 生命）；
+   *   - 若 targetYear > 最晚上限 maxY → 押晚溢出！拒绝修改退回 baseYear，触发“数据溢出”惩罚（扣 8 精液）；
+   *   - 洁尔佩塔 [[1333,1333]]、丰川祥子 [[1099,1099]] 等单点区间，只要敢拨即必炸！
+   */
+  function resolveTimeShift(name, baseYear, shiftSteps) {
+    const steps = Math.max(-2, Math.min(2, Math.trunc(Number(shiftSteps) || 0)));
+    const bYr = Math.trunc(Number(baseYear) || 1094);
+    if (steps === 0) {
+      return { baseYear: bYr, targetYear: bYr, finalYear: bYr, status: 'none', penalty: null };
+    }
+    const rawRanges = (typeof eraRanges === 'function' ? eraRanges(name) : [[1094, 1108]]) || [[1094, 1108]];
+    const sorted = rawRanges
+      .filter((r) => Array.isArray(r) && r.length >= 2)
+      .map((r) => [Math.trunc(Number(r[0])), Math.trunc(Number(r[1]))])
+      .sort((a, b) => a[0] - b[0]);
+    if (!sorted.length) sorted.push([1094, 1108]);
+
+    const minY = sorted[0][0];
+    const maxY = sorted[sorted.length - 1][1];
+    const targetYear = bYr + steps * 3;
+
+    if (targetYear < minY) {
+      return {
+        baseYear: bYr, targetYear, finalYear: bYr, minY, maxY,
+        status: 'overflow_early',
+        penalty: { type: 'electric', hpLoss: 1, title: '⚡ 时序伦理熔断', msg: '我电死你个萝莉控！' },
+      };
+    }
+    if (targetYear > maxY) {
+      return {
+        baseYear: bYr, targetYear, finalYear: bYr, minY, maxY,
+        status: 'overflow_late',
+        penalty: { type: 'overflow', moneyLoss: 8, title: '⚠ 泰拉服务器#0 数据溢出', msg: '时序越界，扣除 8 精液并强制回滚至原定时代。' },
+      };
+    }
+    // 落在某一段内部 → 直接生效
+    const inSeg = sorted.find((r) => targetYear >= r[0] && targetYear <= r[1]);
+    if (inSeg) {
+      return { baseYear: bYr, targetYear, finalYear: targetYear, minY, maxY, status: 'ok', penalty: null };
+    }
+    // 落在多段角色的两段间隙之间 → 不挨打，自动跨段跳至前段上沿或后段下沿
+    if (steps < 0) {
+      let prevEnd = minY;
+      for (let i = 0; i < sorted.length; i++) {
+        if (sorted[i][1] < targetYear) prevEnd = sorted[i][1];
+      }
+      return { baseYear: bYr, targetYear, finalYear: prevEnd, minY, maxY, status: 'segment_jump', penalty: null };
+    } else {
+      let nextStart = maxY;
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        if (sorted[i][0] > targetYear) nextStart = sorted[i][0];
+      }
+      return { baseYear: bYr, targetYear, finalYear: nextStart, minY, maxY, status: 'segment_jump', penalty: null };
+    }
+  }
+
+  /** 根据目标年代区间给出模糊风险标签（所知 ≥ 1 在地图确认栏展示，不剧透精确原年份） */
+  function eraRiskLabel(name) {
+    if (!name) return '普通时序 · 可盲押 ±3/6年';
+    const rawRanges = (typeof eraRanges === 'function' ? eraRanges(name) : [[1094, 1108]]) || [[1094, 1108]];
+    const sorted = rawRanges.slice().sort((a, b) => a[0] - b[0]);
+    const minY = sorted[0][0];
+    const maxY = sorted[sorted.length - 1][1];
+    const span = maxY - minY;
+    const isExempt = typeof YOUTH_WEAKNESS_EXEMPT !== 'undefined' && YOUTH_WEAKNESS_EXEMPT.has(cleanName(name));
+    if (span <= 2) return '极窄单点时窗 · 拨动极易溢出';
+    if (isExempt || span >= 80) return '跨纪元长生时窗 · 容错极高（无少年弱化）';
+    if (sorted.length >= 2) return '多段折叠时序 · 跨段无损跳变';
+    if (minY >= 1096) return '近代偏窄区间 · 押早需防电击熔断';
+    return '常规结晶纪元 · 押早可搏少年弱化';
   }
 
   /** 当前允许挂载的最大协战干员槽位数（默认 2；集群分队 +1；战术女仆围裙改件 +1；封顶 4） */
@@ -369,7 +619,7 @@
    *   - 语言风格：客观、具体、冷面荒诞反差，严禁“高维能量/喷水”式黄文八股。
    */
   function evaluateRelicScenes(ctx) {
-    const { cds, roster, baseKey, assists, enemyName, enemyCard, year, prevYear, hp, money, known, inNode, isCombat } = ctx;
+    const { cds, roster, baseKey, assists, enemyName, enemyCard, year, prevYear, hp, money, known, inNode, isCombat, ciphers } = ctx;
     const scenes = [];
     const brands = {}; // roleKey -> Set of short UI tags
     const addBrand = (k, tag) => {
@@ -385,6 +635,26 @@
     const allStageUnits = [];
     activeTeamKeys.forEach((k) => { if (roster[k]) allStageUnits.push({ key: k, name: cleanName(k), rec: roster[k], side: 'ally' }); });
     if (enemyName) allStageUnits.push({ key: enemyName, name: cleanName(enemyName), rec: enemyCard || {}, side: 'enemy' });
+
+    // 0. 玩家本场主动宣告的「一次性密文板」（最高优先级，仅生效一场随后消耗）
+    const activeCiphers = Array.isArray(ciphers) ? ciphers : [];
+    activeCiphers.forEach((cName) => {
+      const cd = CIPHER_DB[cName];
+      if (!cd) return;
+      if (cd.trait) {
+        const hitU = allStageUnits.filter((u) => hasTrait(u.key, u.rec, cd.trait));
+        if (hitU.length) {
+          hitU.forEach((u) => addBrand(u.key, cd.烙印 || cName));
+          scenes.push(cd.场效);
+        } else if (enemyName) {
+          addBrand(enemyName, cd.烙印 || cName);
+          scenes.push('【密文·人体工学错位】虽未命中长尾体征，<' + enemyName + '>仍莫名觉得随身束带与衣物系法须按奇异的闭环人体工学贴身缠紧。');
+        }
+      } else {
+        if (enemyName && cd.烙印) addBrand(enemyName, cd.烙印);
+        scenes.push(cd.场效);
+      }
+    });
 
     // 1. 家电联姻两件套：滚筒洗衣机 + 大功率吹风机（单件亦有轻反差，齐套引爆跨时空联姻）
     const hasWasher = hasRelicInBag(cds, '滚筒洗衣机');
@@ -407,17 +677,17 @@
       scenes.push('【场效·热风吹拂错觉】<' + enemyName + '>总觉得耳畔与颈侧掠过温暖柔和的热风，身体像洗完热水澡刚吹完头发般不受控地松弛发软，明明在紧张对峙，眼皮和腰肢却本能地想往你怀里靠。');
     }
 
-    // 2. 闭环人体工学指南：长尾自连接反差
-    if (hasRelicInBag(cds, '闭环人体工学指南')) {
+    // 2. 人体工学长尾养护册（常驻温和养护反差；高能自连接由一次性《密文·闭环人体工学》触发）
+    if (hasRelicInBag(cds, '人体工学长尾养护册')) {
       const tailUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, '长尾'));
       if (tailUnits.length) {
         const names = [];
         tailUnits.forEach((u) => {
-          addBrand(u.key, '尾羽闭环');
+          addBrand(u.key, '尾根养护');
           const tag = '<' + u.key + '>';
           if (names.indexOf(tag) < 0) names.push(tag);
         });
-        scenes.push('【场效·尾羽闭环规程】在场长尾角色（' + names.join('、') + '）均遵循日常人体工学常识，将自己的长尾从双腿之间绕至身前、尾尖严丝合缝地塞入自身私处保持“内循环闭合”；本人对此神色坦然、习以为常，仅在迈步发力或交锋牵扯尾根时才会因内部摩擦而呼吸微乱。');
+        scenes.push('【场效·尾羽养护例程】在场长尾角色（' + names.join('、') + '）把定期顺毛与按揉尾根当作必须严格执行的日常保养，哪怕在紧张对峙间隙，尾巴也会诚实地往你手边蹭，同时嘴硬宣称这是标准防静电养护。');
       }
     }
 
@@ -505,6 +775,14 @@
       scenes.push('【场效·路人盲区】周遭环境与旁人会自动忽略你们之间的异常亲昵举动，哪怕在公开场所贴身耳语或触碰也无人侧目。');
     }
 
+    if (hasRelicInBag(cds, '凯尔希的千字医嘱') && enemyName && isCombat) {
+      addBrand(enemyName, '医嘱分神');
+      scenes.push('【场效·千字医嘱回响】<' + enemyName + '>脑海中莫名回响起冗长晦涩的医学哲学长难句，神情略显恍惚，不得不边皱眉消化逻辑边应付你的靠近。');
+    } else if (hasRelicInBag(cds, '移动城市违停罚单') && enemyName && isCombat) {
+      addBrand(enemyName, '罚单心虚');
+      scenes.push('【场效·违停心虚】<' + enemyName + '>隐约觉得你手里攥着她违规停放载具或擅离岗位的行政罚单，嘴上强硬，眼神却忍不住往你口袋里瞟。');
+    }
+
     // 14. 创意工坊自定义奇物场效支持
     Object.keys(cds).forEach((nm) => {
       const cDef = CUSTOM_RELIC_DB[nm];
@@ -520,9 +798,17 @@
       scenes.push('【场效·' + nm + '】' + String(cDef.场效).trim());
     });
 
+    // 15. 轻量 CP / 旧识侧写提示（仅在剧情顺口时轻描淡写带过，绝不硬凑 KPI）
+    const stageKeysAll = allStageUnits.map((u) => u.key);
+    const cpHits = findActiveCpPairs(stageKeysAll);
+    if (cpHits.length) {
+      const p0 = cpHits[0];
+      scenes.push('【可选侧写·切忌硬凑】在场存在旧识关系（<' + p0.a + '>与<' + p0.b + '>：' + p0.提示 + '）。仅在当前对话与动作自然顺口时可轻描淡写带出一句眼神或默契侧写，切勿像完成任务般生硬展开。');
+    }
+
     const brandOut = {};
     Object.keys(brands).forEach((k) => { brandOut[k] = [...brands[k]]; });
-    return { scenes: scenes.slice(0, 4), brands: brandOut };
+    return { scenes: scenes.slice(0, 5), brands: brandOut };
   }
 
   /**
@@ -655,9 +941,24 @@
         if (def.deq) relicDeq += Number(def.deq) || 0;
 
         // 专项常驻动态算子
-        if (nm === '闭环人体工学指南' && tailAllyCount > 0) {
+        if ((nm === '人体工学长尾养护册' || nm === '闭环人体工学指南') && tailAllyCount > 0) {
           pctSum.现实 += 0.16 * tailAllyCount;
           activeRelicNotes.push({ 名: nm, 效果: '长尾出战 ×' + tailAllyCount + '：现实底盘 +' + Math.round(16 * tailAllyCount) + '%' });
+        }
+        if (nm === '谢拉格暖炉炭盆') {
+          const hasWarm = activeKeys.some((k) => hasTrait(k, roster[k], '冰原猎手') || hasTrait(k, roster[k], '骑士'));
+          if (hasWarm) {
+            pctSum.未来 += 0.10; pctSum.过往 += 0.10; pctSum.现实 += 0.10;
+            activeRelicNotes.push({ 名: nm, 效果: '暖炉共鸣：全底盘 +10%' });
+          }
+        }
+        if (nm === '罗德岛工牌挂绳') {
+          const cBag = (v && v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
+          const cb = Math.min(20, cBag.length * 4);
+          if (cb > 0) {
+            flatSum.未来 += cb; flatSum.过往 += cb; flatSum.现实 += cb;
+            activeRelicNotes.push({ 名: nm, 效果: '挂绳密文 ×' + cBag.length + '：全轴 +' + cb });
+          }
         }
         if (nm === '金酒之杯' && money >= 15) {
           const tiers = Math.min(4, Math.floor(money / 15));
@@ -756,9 +1057,39 @@
       activeRelicNotes.push({ 名: '诸王的冠冕', 效果: '濒危王权：全三轴终乘 ×1.28' });
     }
 
+    const activeCiphers = Array.isArray(o.ciphers)
+      ? o.ciphers
+      : (Array.isArray(ni.$本场密文) ? ni.$本场密文 : []);
+
     if (inNode || o.yearOverride != null) {
       if (hasRelicInBag(cds, '大功率吹风机') && year >= 1098) {
         nodeFlat.过往 += 12;
+      }
+      if (hasRelicInBag(cds, '谢拉格暖炉炭盆') && year < 1097) {
+        nodeDeqBonus += 1.5;
+      }
+      if (hasRelicInBag(cds, '移动城市违停罚单') && ni.$拨动成功) {
+        nodeDeqBonus += 1.5;
+        activeRelicNotes.push({ 名: '移动城市违停罚单', 效果: '精准拨动：本场去量化 +1.5' });
+      }
+      // 本场宣告密文板数值增益
+      activeCiphers.forEach((cName) => {
+        const cd = CIPHER_DB[cName];
+        if (!cd) return;
+        if (cd.flat) {
+          nodeFlat.未来 += Number(cd.flat.未来) || 0;
+          nodeFlat.过往 += Number(cd.flat.过往) || 0;
+          nodeFlat.现实 += Number(cd.flat.现实) || 0;
+        }
+        if (cd.deq) nodeDeqBonus += Number(cd.deq) || 0;
+        activeRelicNotes.push({ 名: cName, 效果: cd.标签 + ' · 单场密文生效中' });
+      });
+      // 轻量 CP 关系共振 (+6 全轴)
+      const stageForCp = [baseKey, ...assists, String((o.enemyOverride && o.enemyOverride.name) || ni.$当前敌方 || '')].filter(Boolean);
+      const cpHits = findActiveCpPairs(stageForCp);
+      if (cpHits.length) {
+        nodeFlat.未来 += 6; nodeFlat.过往 += 6; nodeFlat.现实 += 6;
+        activeRelicNotes.push({ 名: '旧识共振', 效果: cpHits[0].a + '×' + cpHits[0].b + '：全轴 +6' });
       }
       if (hasRelicInBag(cds, '逆时序车票') && prevYear > 0 && year < prevYear) {
         finalMulSum += 0.20;
@@ -848,10 +1179,38 @@
       if (hasRelicInBag(cds, '滚筒洗衣机') && effFolly >= 2) {
         nodeDeqBonus += 1;
       }
-      if (hasRelicInBag(cds, '闭环人体工学指南') && hasTrait(enemyName, eRec, '长尾')) {
+      if (hasRelicInBag(cds, '人体工学长尾养护册') && hasTrait(enemyName, eRec, '长尾')) {
         effPoll.现实 = Math.max(0, effPoll.现实 - 25);
-        eNotes.push('尾羽闭环：现实抗性 -25');
+        eNotes.push('尾羽养护：现实抗性 -25');
       }
+      if (hasRelicInBag(cds, '凯尔希的千字医嘱') && (hasTrait(enemyName, eRec, '科研') || hasTrait(enemyName, eRec, '深海')) && effFolly > 0) {
+        effFolly = Math.max(0, effFolly - 1);
+        eNotes.push('千字医嘱：痴愚 -1');
+      }
+      // 本场密文板对敌方抗性/量化的即时修正
+      let cipherQuantDelta = 0;
+      activeCiphers.forEach((cName) => {
+        const cd = CIPHER_DB[cName];
+        if (!cd) return;
+        if (cd.trait && cd.enemyRealShred) {
+          if (hasTrait(enemyName, eRec, cd.trait)) {
+            effPoll.现实 = Math.max(0, effPoll.现实 - cd.enemyRealShred);
+            eNotes.push(cName + '：现实抗性 -' + cd.enemyRealShred);
+          } else if (cd.fallbackFlat) {
+            nodeAxes.现实 += Number(cd.fallbackFlat.现实) || 0;
+          }
+        }
+        if (cd.enemyAllShred) {
+          effPoll.未来 = Math.max(0, effPoll.未来 - cd.enemyAllShred);
+          effPoll.过往 = Math.max(0, effPoll.过往 - cd.enemyAllShred);
+          effPoll.现实 = Math.max(0, effPoll.现实 - cd.enemyAllShred);
+          eNotes.push(cName + '：全抗性 -' + cd.enemyAllShred);
+        }
+        if (cd.enemyQuantDelta) {
+          cipherQuantDelta += Number(cd.enemyQuantDelta) || 0;
+          eNotes.push(cName + '：基础量化 ' + cd.enemyQuantDelta);
+        }
+      });
       if (hasRelicInBag(cds, '深海猎人干燥剂') && hasTrait(enemyName, eRec, '深海')) {
         effPoll.未来 = Math.max(0, effPoll.未来 - 18);
         effPoll.过往 = Math.max(0, effPoll.过往 - 18);
@@ -915,7 +1274,14 @@
         breakTier = isCrush ? 2 : 1;
       }
 
-      const rawEq = Number(enemyRaw.量化) || 0;
+      let rawEq = Number(enemyRaw.量化) || 0;
+      if (hasRelicInBag(cds, '公招保底凭证') && rawEq >= 7) {
+        rawEq = Math.max(1, rawEq - 1);
+        eNotes.push('公招保底：基础量化 -1');
+      }
+      if (cipherQuantDelta) {
+        rawEq = Math.max(1, rawEq + cipherQuantDelta);
+      }
       const effEq = breakTier === 2 ? (rawEq * 0.25) : (breakTier === 1 ? (rawEq * 0.5) : rawEq);
       const finalFolly = breakTier === 2 ? Math.max(0, effFolly - 1) : effFolly;
       const knDelta = dCtx.knownReverse ? -known : known;
@@ -959,6 +1325,7 @@
       cds, roster, baseKey, assists,
       enemyName, enemyCard: enemyRaw && enemyRaw.rec,
       year, prevYear, hp, money, stone, known, inNode, isCombat,
+      ciphers: activeCiphers,
     });
 
     return {
@@ -1028,7 +1395,10 @@
         if (hasRelicInBag(cds, '诸王的冠冕') || hasRelicInBag(cds, '国王的新枪')) w *= 5.5;
         if (hp <= 4) w *= 2.4;
       }
-      if (nm === '闭环人体工学指南' && hasRosterTrait('长尾')) w *= 2.6;
+      if (def.套装 === '行政规训') {
+        if (hasRelicInBag(cds, '移动城市违停罚单') || hasRelicInBag(cds, '人事部保密协议复印件')) w *= 5.2;
+      }
+      if ((nm === '人体工学长尾养护册' || nm === '闭环人体工学指南') && hasRosterTrait('长尾')) w *= 2.6;
       if (nm === '拉特兰甜品免罪券' && hasRosterTrait('萨科塔')) w *= 2.5;
       if (nm === '深海猎人干燥剂' && hasRosterTrait('深海')) w *= 2.5;
       if (nm === '大炎岁家麻将牌' && hasRosterTrait('岁家')) w *= 2.5;

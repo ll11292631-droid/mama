@@ -357,7 +357,7 @@ Schema = (() => {
           }).prefault(() => ({ 持有: [], 离场计数: 0 })),
           // $难度：纯前端区（AI 只读参考，不得写入）。档位 0~5，逐级叠加（见 DifficultyRules）；
           // 分队：'后勤分队'=已实现；其它分队占位（仅在选牌界面显示"敬请期待"，不写入变量）。
-          $难度: z.object({ 档位: z.coerce.number().catch(1).prefault(1), 分队: z.string().catch('物尽其用').prefault('物尽其用') }).catch({}).prefault(() => ({})),
+          $难度: z.object({ 档位: z.coerce.number().catch(1).prefault(1), 分队: z.string().catch('后勤分队').prefault('后勤分队') }).catch({}).prefault(() => ({})),
           $地图状态: z.object({
             层数: z.coerce.number().prefault(1),
             每列: z.array(z.array(z.object({ type: z.string(), id: z.string() }))).prefault(() => []),
@@ -545,27 +545,27 @@ Schema = (() => {
   //   预留扩展：以后实现更多分队时在此表追加条目，并在 _applyRunDifficulty 内处理效果即可。
   const SQUADS = [
     {
-      key: '物尽其用', 名: '物尽其用', enabled: true, 图标: 'triangle',
+      key: '后勤分队', 名: '后勤分队', enabled: true, 图标: 'triangle',
       标语: '资信复利', 描述: '初始源石 +2，精液 +25，携奇物「源石理财存折」',
       done: true,
     },
     {
-      key: '心胜于物', 名: '心胜于物', enabled: true, 图标: 'diamond',
-      标语: '意志续航', 描述: '每离开一个作战节点核心生命 +1；层间三轴衰减减缓 5%',
+      key: '指挥分队', 名: '指挥分队', enabled: true, 图标: 'diamond',
+      标语: '稳固战线', 描述: '每离开一个作战节点核心生命 +1；层间三轴衰减减缓 5%',
       done: true,
     },
     {
-      key: '众念相谐', 名: '众念相谐', enabled: true, 图标: 'walls',
-      标语: '多席同调', 描述: '协战干员槽位 +1，初始精液 +10；节点变奏免除「所知」增长',
+      key: '集群分队', 名: '集群分队', enabled: true, 图标: 'walls',
+      标语: '多席协战', 描述: '协战干员槽位 +1，初始精液 +10；节点变奏免除「所知」增长',
       done: true,
     },
     {
-      key: '向死而生', 名: '向死而生', enabled: true, 图标: 'crosshair',
+      key: '矛头分队', 名: '矛头分队', enabled: true, 图标: 'crosshair',
       标语: '濒危王权', 描述: '开局核心生命锁为 2，全队去量化 +2，携奇物「诸王的冠冕」',
       done: true,
     },
     {
-      key: '刹那铭刻', 名: '刹那铭刻', enabled: true, 图标: 'shards',
+      key: '我已启动分队', 名: '我已启动分队', enabled: true, 图标: 'shards',
       标语: '瞬时活化', 描述: '开局主战干员直接升为「活化」态，随机携 1 件纪元奇物',
       done: true,
     },
@@ -4290,24 +4290,25 @@ Schema = (() => {
     return '常规结晶纪元 · 押早可搏少年弱化';
   }
 
-  /** 五大主题分队名归一化（兼容旧存档占位分队名 → 新主题名） */
+  /** 五大分队名归一化（兼容旧版占位名与过渡主题名） */
   const SQUAD_ALIAS_MAP = {
-    '后勤分队': '物尽其用',
-    '指挥分队': '心胜于物',
-    '集群分队': '众念相谐',
-    '矛头分队': '向死而生',
-    '突击战术分队': '刹那铭刻',
+    '物尽其用': '后勤分队',
+    '心胜于物': '指挥分队',
+    '众念相谐': '集群分队',
+    '向死而生': '矛头分队',
+    '刹那铭刻': '我已启动分队',
+    '突击战术分队': '我已启动分队',
   };
   function normalizeSquadName(name) {
     const s = String(name || '').trim();
-    return SQUAD_ALIAS_MAP[s] || s || '物尽其用';
+    return SQUAD_ALIAS_MAP[s] || s || '后勤分队';
   }
 
-  /** 当前允许挂载的最大协战干员槽位数（默认 2；众念相谐 +1；战术女仆围裙改件 +1；封顶 4） */
+  /** 当前允许挂载的最大协战干员槽位数（默认 2；集群分队 +1；战术女仆围裙改件 +1；封顶 4） */
   function maxAssistSlots(v) {
     let slots = 2;
     const squad = normalizeSquadName(((v && v['$难度']) || {}).分队 || '');
-    if (squad === '众念相谐') slots += 1;
+    if (squad === '集群分队') slots += 1;
     const cds = (v && v['收藏品']) || {};
     if (hasRelicInBag(cds, '战术女仆围裙改件')) slots += 1;
     return Math.min(4, slots);
@@ -4543,7 +4544,7 @@ Schema = (() => {
     const diff = (v && v['$难度']) || {};
     const ni = (v && v['$切片']) || {};
     const lv = Math.max(0, Math.min(6, Math.trunc(Number(diff.档位 != null ? diff.档位 : 1)) || 0));
-    const squad = normalizeSquadName(diff.分队 || '物尽其用');
+    const squad = normalizeSquadName(diff.分队 || '后勤分队');
     const dCtx = diffCtx(lv);
 
     const hp = Number(res.核心生命 != null ? res.核心生命 : 10);
@@ -4609,7 +4610,7 @@ Schema = (() => {
 
     let baseDecay = Number(v && v['$衰减档'] != null ? v['$衰减档'] : dCtx.decay) || dCtx.decay;
     let decayBonus = 0;
-    if (squad === '心胜于物') decayBonus += 0.05;
+    if (squad === '指挥分队') decayBonus += 0.05;
     if (hasRelicInBag(cds, '人事部考勤打卡机')) {
       const actAssists = assistDetails.filter((a) => a.promoted).length;
       decayBonus += Math.min(0.06, actAssists * 0.03);
@@ -4636,7 +4637,7 @@ Schema = (() => {
     const hasSciAlly = allRosterKeys.some((k) => hasTrait(k, roster[k], '科研'));
     const hasSeaAlly = allRosterKeys.some((k) => hasTrait(k, roster[k], '深海'));
 
-    if (squad === '向死而生') relicDeq += 2;
+    if (squad === '矛头分队') relicDeq += 2;
 
     Object.keys(cds).forEach((nm) => {
       const c = cds[nm] || {};
@@ -11312,9 +11313,9 @@ Schema = (() => {
      */
     renderSquadSelect(container) {
       const v = readVars(this.win);
-      const saved = normalizeSquadName((v['$难度'] || {}).分队 || '物尽其用');
+      const saved = normalizeSquadName((v['$难度'] || {}).分队 || '后勤分队');
       const pend = State.pendingSquad ? normalizeSquadName(State.pendingSquad) : '';
-      let pick = (pend && SQUADS.some((s) => s.key === pend && s.enabled)) ? pend : (SQUADS.some((s) => s.key === saved && s.enabled) ? saved : '物尽其用');
+      let pick = (pend && SQUADS.some((s) => s.key === pend && s.enabled)) ? pend : (SQUADS.some((s) => s.key === saved && s.enabled) ? saved : '后勤分队');
 
       const paint = () => {
         container.querySelectorAll('.sq-card').forEach((el) => {
@@ -15403,7 +15404,7 @@ Schema = (() => {
     _commandSquadLeaveBonus(nodeType) {
       try {
         const v = readVars(this.win);
-        if (normalizeSquadName((v['$难度'] || {}).分队 || '') !== '心胜于物') return 0;
+        if (normalizeSquadName((v['$难度'] || {}).分队 || '') !== '指挥分队') return 0;
         if (!['作战', '紧急作战', '险路恶敌'].includes(String(nodeType || ''))) return 0;
         writeVars(this.win, (d) => {
           const res = d['玩家资源'] = (d['玩家资源'] && typeof d['玩家资源'] === 'object') ? d['玩家资源'] : {};
@@ -19824,25 +19825,25 @@ Schema = (() => {
         } catch (e) { return false; }
       },
 
-      /** 五大主题分队开局经济与初始奇物/活化落盘 */
+      /** 五大分队开局经济与初始奇物/活化落盘 */
       _runDelta(lv, squad) {
         const sq = normalizeSquadName(squad);
         const ctx = diffCtx(lv);
         const d = { 核心生命: 0, 淫堕源石: 0, 精液: 0 };
         const notes = [];
         if (lv >= 1) { d.核心生命 -= 4; notes.push('难度' + lv + '：核心生命 -4'); }
-        if (sq === '物尽其用') {
+        if (sq === '后勤分队') {
           d.淫堕源石 += 2; d.精液 += 25;
-          notes.push('物尽其用：源石 +2、精液 +25、携《源石理财存折》');
-        } else if (sq === '向死而生') {
-          notes.push('向死而生：核心生命锁至 2、战力 +2、携《诸王的冠冕》');
-        } else if (sq === '众念相谐') {
+          notes.push('后勤分队：源石 +2、精液 +25、携《源石理财存折》');
+        } else if (sq === '矛头分队') {
+          notes.push('矛头分队：核心生命锁至 2、战力 +2、携《诸王的冠冕》');
+        } else if (sq === '集群分队') {
           d.精液 += 10;
-          notes.push('众念相谐：协战槽 +1、变奏免增所知');
-        } else if (sq === '刹那铭刻') {
-          notes.push('刹那铭刻：主战干员直接活化，随机携 1 件纪元奇物');
-        } else if (sq === '心胜于物') {
-          notes.push('心胜于物：战后核心生命 +1，层间衰减减缓 5%');
+          notes.push('集群分队：协战槽 +1、变奏免增所知');
+        } else if (sq === '我已启动分队') {
+          notes.push('我已启动分队：主战干员直接活化，随机携 1 件纪元奇物');
+        } else if (sq === '指挥分队') {
+          notes.push('指挥分队：战后核心生命 +1，层间衰减减缓 5%');
         }
         return { delta: d, notes, ctx };
       },
@@ -19850,7 +19851,7 @@ Schema = (() => {
       _applyRunDifficulty() {
         if (State.busyPhase === 'generating') return;
         const lv = Number.isFinite(State.pendingDifficulty) ? State.pendingDifficulty : this._effDiff();
-        const squad = normalizeSquadName(State.pendingSquad || '物尽其用');
+        const squad = normalizeSquadName(State.pendingSquad || '后勤分队');
         const shortRun = (State.pendingShortRun != null) ? !!State.pendingShortRun : this._shortRunOn();
         const { delta, notes, ctx } = this._runDelta(lv, squad);
         this._v04NodePreviews = {};
@@ -19884,12 +19885,12 @@ Schema = (() => {
             ld[rName] = 1;
           };
 
-          if (squad === '物尽其用') {
+          if (squad === '后勤分队') {
             grantRelic('源石理财存折');
-          } else if (squad === '向死而生') {
+          } else if (squad === '矛头分队') {
             res.核心生命 = 2;
             grantRelic('诸王的冠冕');
-          } else if (squad === '刹那铭刻') {
+          } else if (squad === '我已启动分队') {
             const eraRelics = ['切尔诺伯格旧校徽', '巴别塔残损棋子', '特里蒙弧光观测镜', '反击阵线配给券'];
             grantRelic(eraRelics[Math.floor(Math.random() * eraRelics.length)]);
             const baseK = String((d['_探索进程'] || {}).$基底干员 || '');
@@ -20813,7 +20814,7 @@ Schema = (() => {
         if (!fin) {
           const bonusNotes = [];
           if (this._commandSquadLeaveBonus(typeLabel) > 0) {
-            bonusNotes.push('心胜于物：核心生命 +1');
+            bonusNotes.push('指挥分队：核心生命 +1');
           }
           const cdsNow = (readVars(this.win)['收藏品']) || {};
           const isCombatLeave = COMBAT_NODE_TYPES.indexOf(String(typeLabel)) >= 0;
@@ -21103,7 +21104,7 @@ Schema = (() => {
       },
     });
 
-    // 众念相谐（兼容旧名 集群分队）变奏免所知补偿：包裹 _auditNodeVariant
+    // 集群分队变奏免所知补偿：包裹 _auditNodeVariant
     const origAuditVariant = Router._auditNodeVariant.bind(Router);
     Router._auditNodeVariant = function () {
       const vPre = readVars(this.win);
@@ -21114,13 +21115,13 @@ Schema = (() => {
         const vPost = readVars(this.win);
         const nowExhausted = !!((vPost['$切片'] || {}).$变奏用尽);
         const squad = normalizeSquadName((vPost['$难度'] || {}).分队 || '');
-        if (!wasExhausted && nowExhausted && squad === '众念相谐') {
+        if (!wasExhausted && nowExhausted && squad === '集群分队') {
           const knPost = Number((vPost['玩家资源'] || {}).所知) || 0;
           if (knPost > knPre) {
             writeVars(this.win, (d) => {
               if (d['玩家资源']) d['玩家资源'].所知 = knPre;
             });
-            this._toast('众念相谐：本次变奏已豁免「所知」增长');
+            this._toast('集群分队：本次变奏已豁免「所知」增长');
           }
         }
       } catch (e) {}
@@ -21202,12 +21203,12 @@ Schema = (() => {
     },
 
     squads() {
-      return '<h4>五大主题分队</h4>' + this._kv([
-        ['物尽其用', '起始资源补给，携《源石理财存折》离场生息'],
-        ['心胜于物', '作战离场回复生命，层间三轴衰减减缓 5%'],
-        ['众念相谐', '协战席位 +1，节点变奏豁免所知增长'],
-        ['向死而生', '生命锁为 2，全队战力 +2，携《诸王的冠冕》'],
-        ['刹那铭刻', '主战干员开局直接活化，携随机纪元奇物'],
+      return '<h4>五大战术分队</h4>' + this._kv([
+        ['后勤分队', '起始资源补给，携《源石理财存折》离场生息'],
+        ['指挥分队', '作战离场回复生命，层间三轴衰减减缓 5%'],
+        ['集群分队', '协战席位 +1，节点变奏豁免所知增长'],
+        ['矛头分队', '生命锁为 2，全队战力 +2，携《诸王的冠冕》'],
+        ['我已启动分队', '主战干员开局直接活化，携随机纪元奇物'],
       ]);
     },
 
@@ -21317,14 +21318,14 @@ Schema = (() => {
         + '<b>第 2 层</b>：闲暇娱乐 → 安全屋 → 险路恶敌',
       p: TutPanel.nodes() },
 
-    { jt: '编组阶段：五大主题分队', f: '.sq-card[data-k="物尽其用"]',
+    { jt: '编组阶段：五大战术分队', f: '.sq-card[data-k="后勤分队"]',
       act: function () { try { this.R.switchView('preparation'); } catch (e) {} },
-      tb: '进入探索整备后，首先择定<b>主题分队</b>。<br>'
-        + 'v0.4 现已完整开放五大分队：<b>物尽其用 / 心胜于物 / 众念相谐 / 向死而生 / 刹那铭刻</b>，各具专属构筑流派与起始奇物。',
+      tb: '进入探索整备后，首先择定<b>战术分队</b>。<br>'
+        + 'v0.4 现已完整开放五大分队：<b>后勤分队 / 指挥分队 / 集群分队 / 矛头分队 / 我已启动分队</b>，各具专属构筑流派与起始奇物。',
       p: TutPanel.squads() },
 
     { jt: '编组阶段：主战干员', f: '#prep-spec',
-      act: function () { State.pendingSquad = '物尽其用'; const b = this.$$('#sq-next'); if (b) b.click(); },
+      act: function () { State.pendingSquad = '后勤分队'; const b = this.$$('#sq-next'); if (b) b.click(); },
       tb: '第二步选定<b>主战干员</b>，其三轴数值将作为全队初始底盘。<br>'
         + '可通过「🎲 抽一名干员」随机征召，或从「🫙 标本库」调遣历次通关归档的活化干员。探索途中通过顶栏<b>「主战干员」</b>进入<b>出战编组台</b>统一调整主战与协战席位（「干员编队」专用于检视档案与晋升）。',
       p: '<h4>底盘与支援</h4>' + TutPanel._list([
@@ -21335,9 +21336,9 @@ Schema = (() => {
 
     { jt: '整备完成与出发', f: '#prep-start',
       act: function () { const r = this.$$('#prep-random'); if (r) r.click(); this.delay(120, () => { const s = this.$$('#prep-start'); if (s) s.click(); }); },
-      tb: '沙盒已自动完成干员抽取并发起探索：「物尽其用」起始补给与奇物<b>《源石理财存折》</b>已同步入账。<br>'
+      tb: '沙盒已自动完成干员抽取并发起探索：后勤分队起始补给与奇物<b>《源石理财存折》</b>已同步入账。<br>'
         + '出发操作仅初始化航线与面板状态，进入首个地图节点时才会生成首段遭遇战报。',
-      p: '<h4>「物尽其用」起始配置</h4>' + TutPanel._kv([
+      p: '<h4>后勤分队起始配置</h4>' + TutPanel._kv([
         ['10', '核心生命'],
         ['2', '淫堕源石'],
         ['25', '精液'],
@@ -21447,7 +21448,7 @@ Schema = (() => {
       tb: '战斗节点须在主目标收服入队后才会弹出<b>「战利品配发 · 奇物三选一」</b>面板（也可点选项栏里的<b>◆ 领取战利品奇物</b>随时补领），领取后系统直接入库并在下次发言或离开节点时自动同步告知 AI。<br>'
         + '离场瞬间同时结算分队续航与生息类奇物收益。',
       p: '<h4>离场自动结算</h4>' + TutPanel._list([
-        '心胜于物：作战离场核心生命 +1',
+        '指挥分队：作战离场核心生命 +1',
         '《源石理财存折》：离场按比例结息精液',
         '《卡西米尔赞助商贴纸》等：按破防档位发放分红',
       ]) },
@@ -21558,14 +21559,14 @@ Schema = (() => {
       this.win = win; this.R = Router; this.cleared = false;
       localStat = JSON.parse(JSON.stringify(CORE_VARS));
       localStat.玩家资源 = { 核心生命: 10, 淫堕源石: 0, 精液: 0, 所知: 0, 已晋升干员: [] };
-      localStat.$难度 = { 档位: 0, 分队: '物尽其用' };
+      localStat.$难度 = { 档位: 0, 分队: '后勤分队' };
       localStat.$衰减档 = 0.8;
       if (localStat._全局资产) localStat._全局资产.首次通关标记 = false;
       localStat.标本库 = { '2101': { '铃兰2101': this._sampleOp('铃兰', true) }, '2102': { '阿米娅2102': this._sampleOp('阿米娅', false) } };
       tutorialLog = [];
       tutorialMsgSeq = 0;
       State.pendingDifficulty = 0;
-      State.pendingSquad = '物尽其用';
+      State.pendingSquad = '后勤分队';
       this._mount();
       try { Router.switchView('out_of_game'); } catch (e) {}
       this.go(0);

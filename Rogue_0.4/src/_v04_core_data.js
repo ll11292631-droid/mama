@@ -744,24 +744,25 @@
     return '常规结晶纪元 · 押早可搏少年弱化';
   }
 
-  /** 五大主题分队名归一化（兼容旧存档占位分队名 → 新主题名） */
+  /** 五大分队名归一化（兼容旧版占位名与过渡主题名） */
   const SQUAD_ALIAS_MAP = {
-    '后勤分队': '物尽其用',
-    '指挥分队': '心胜于物',
-    '集群分队': '众念相谐',
-    '矛头分队': '向死而生',
-    '突击战术分队': '刹那铭刻',
+    '物尽其用': '后勤分队',
+    '心胜于物': '指挥分队',
+    '众念相谐': '集群分队',
+    '向死而生': '矛头分队',
+    '刹那铭刻': '我已启动分队',
+    '突击战术分队': '我已启动分队',
   };
   function normalizeSquadName(name) {
     const s = String(name || '').trim();
-    return SQUAD_ALIAS_MAP[s] || s || '物尽其用';
+    return SQUAD_ALIAS_MAP[s] || s || '后勤分队';
   }
 
-  /** 当前允许挂载的最大协战干员槽位数（默认 2；众念相谐 +1；战术女仆围裙改件 +1；封顶 4） */
+  /** 当前允许挂载的最大协战干员槽位数（默认 2；集群分队 +1；战术女仆围裙改件 +1；封顶 4） */
   function maxAssistSlots(v) {
     let slots = 2;
     const squad = normalizeSquadName(((v && v['$难度']) || {}).分队 || '');
-    if (squad === '众念相谐') slots += 1;
+    if (squad === '集群分队') slots += 1;
     const cds = (v && v['收藏品']) || {};
     if (hasRelicInBag(cds, '战术女仆围裙改件')) slots += 1;
     return Math.min(4, slots);
@@ -997,7 +998,7 @@
     const diff = (v && v['$难度']) || {};
     const ni = (v && v['$切片']) || {};
     const lv = Math.max(0, Math.min(6, Math.trunc(Number(diff.档位 != null ? diff.档位 : 1)) || 0));
-    const squad = normalizeSquadName(diff.分队 || '物尽其用');
+    const squad = normalizeSquadName(diff.分队 || '后勤分队');
     const dCtx = diffCtx(lv);
 
     const hp = Number(res.核心生命 != null ? res.核心生命 : 10);
@@ -1063,7 +1064,7 @@
 
     let baseDecay = Number(v && v['$衰减档'] != null ? v['$衰减档'] : dCtx.decay) || dCtx.decay;
     let decayBonus = 0;
-    if (squad === '心胜于物') decayBonus += 0.05;
+    if (squad === '指挥分队') decayBonus += 0.05;
     if (hasRelicInBag(cds, '人事部考勤打卡机')) {
       const actAssists = assistDetails.filter((a) => a.promoted).length;
       decayBonus += Math.min(0.06, actAssists * 0.03);
@@ -1090,7 +1091,7 @@
     const hasSciAlly = allRosterKeys.some((k) => hasTrait(k, roster[k], '科研'));
     const hasSeaAlly = allRosterKeys.some((k) => hasTrait(k, roster[k], '深海'));
 
-    if (squad === '向死而生') relicDeq += 2;
+    if (squad === '矛头分队') relicDeq += 2;
 
     Object.keys(cds).forEach((nm) => {
       const c = cds[nm] || {};

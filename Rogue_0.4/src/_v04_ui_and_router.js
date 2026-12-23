@@ -1854,25 +1854,25 @@
         } catch (e) { return false; }
       },
 
-      /** 五大主题分队开局经济与初始奇物/活化落盘 */
+      /** 五大分队开局经济与初始奇物/活化落盘 */
       _runDelta(lv, squad) {
         const sq = normalizeSquadName(squad);
         const ctx = diffCtx(lv);
         const d = { 核心生命: 0, 淫堕源石: 0, 精液: 0 };
         const notes = [];
         if (lv >= 1) { d.核心生命 -= 4; notes.push('难度' + lv + '：核心生命 -4'); }
-        if (sq === '物尽其用') {
+        if (sq === '后勤分队') {
           d.淫堕源石 += 2; d.精液 += 25;
-          notes.push('物尽其用：源石 +2、精液 +25、携《源石理财存折》');
-        } else if (sq === '向死而生') {
-          notes.push('向死而生：核心生命锁至 2、战力 +2、携《诸王的冠冕》');
-        } else if (sq === '众念相谐') {
+          notes.push('后勤分队：源石 +2、精液 +25、携《源石理财存折》');
+        } else if (sq === '矛头分队') {
+          notes.push('矛头分队：核心生命锁至 2、战力 +2、携《诸王的冠冕》');
+        } else if (sq === '集群分队') {
           d.精液 += 10;
-          notes.push('众念相谐：协战槽 +1、变奏免增所知');
-        } else if (sq === '刹那铭刻') {
-          notes.push('刹那铭刻：主战干员直接活化，随机携 1 件纪元奇物');
-        } else if (sq === '心胜于物') {
-          notes.push('心胜于物：战后核心生命 +1，层间衰减减缓 5%');
+          notes.push('集群分队：协战槽 +1、变奏免增所知');
+        } else if (sq === '我已启动分队') {
+          notes.push('我已启动分队：主战干员直接活化，随机携 1 件纪元奇物');
+        } else if (sq === '指挥分队') {
+          notes.push('指挥分队：战后核心生命 +1，层间衰减减缓 5%');
         }
         return { delta: d, notes, ctx };
       },
@@ -1880,7 +1880,7 @@
       _applyRunDifficulty() {
         if (State.busyPhase === 'generating') return;
         const lv = Number.isFinite(State.pendingDifficulty) ? State.pendingDifficulty : this._effDiff();
-        const squad = normalizeSquadName(State.pendingSquad || '物尽其用');
+        const squad = normalizeSquadName(State.pendingSquad || '后勤分队');
         const shortRun = (State.pendingShortRun != null) ? !!State.pendingShortRun : this._shortRunOn();
         const { delta, notes, ctx } = this._runDelta(lv, squad);
         this._v04NodePreviews = {};
@@ -1914,12 +1914,12 @@
             ld[rName] = 1;
           };
 
-          if (squad === '物尽其用') {
+          if (squad === '后勤分队') {
             grantRelic('源石理财存折');
-          } else if (squad === '向死而生') {
+          } else if (squad === '矛头分队') {
             res.核心生命 = 2;
             grantRelic('诸王的冠冕');
-          } else if (squad === '刹那铭刻') {
+          } else if (squad === '我已启动分队') {
             const eraRelics = ['切尔诺伯格旧校徽', '巴别塔残损棋子', '特里蒙弧光观测镜', '反击阵线配给券'];
             grantRelic(eraRelics[Math.floor(Math.random() * eraRelics.length)]);
             const baseK = String((d['_探索进程'] || {}).$基底干员 || '');
@@ -2843,7 +2843,7 @@
         if (!fin) {
           const bonusNotes = [];
           if (this._commandSquadLeaveBonus(typeLabel) > 0) {
-            bonusNotes.push('心胜于物：核心生命 +1');
+            bonusNotes.push('指挥分队：核心生命 +1');
           }
           const cdsNow = (readVars(this.win)['收藏品']) || {};
           const isCombatLeave = COMBAT_NODE_TYPES.indexOf(String(typeLabel)) >= 0;
@@ -3133,7 +3133,7 @@
       },
     });
 
-    // 众念相谐（兼容旧名 集群分队）变奏免所知补偿：包裹 _auditNodeVariant
+    // 集群分队变奏免所知补偿：包裹 _auditNodeVariant
     const origAuditVariant = Router._auditNodeVariant.bind(Router);
     Router._auditNodeVariant = function () {
       const vPre = readVars(this.win);
@@ -3144,13 +3144,13 @@
         const vPost = readVars(this.win);
         const nowExhausted = !!((vPost['$切片'] || {}).$变奏用尽);
         const squad = normalizeSquadName((vPost['$难度'] || {}).分队 || '');
-        if (!wasExhausted && nowExhausted && squad === '众念相谐') {
+        if (!wasExhausted && nowExhausted && squad === '集群分队') {
           const knPost = Number((vPost['玩家资源'] || {}).所知) || 0;
           if (knPost > knPre) {
             writeVars(this.win, (d) => {
               if (d['玩家资源']) d['玩家资源'].所知 = knPre;
             });
-            this._toast('众念相谐：本次变奏已豁免「所知」增长');
+            this._toast('集群分队：本次变奏已豁免「所知」增长');
           }
         }
       } catch (e) {}

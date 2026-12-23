@@ -124,6 +124,7 @@ Schema = (() => {
                 对玩家的态度: z.string().or(z.literal('未知')).catch('未知').prefault('未知'),
                 已晋升: z.boolean().catch(false).prefault(false),
                 协战: z.boolean().catch(false).prefault(false),
+                专长轴: z.string().catch('').prefault(''),
                 特质: z.array(z.string()).prefault(() => []),
                 烙印: z.string().catch('').prefault(''),
                 // 【图鉴前瞻】她分到的 CG 键（`'<年龄档>-<序号>'`，如 '0-2'，对应 CG_CHART 的数组下标）。
@@ -174,6 +175,7 @@ Schema = (() => {
                 对玩家的态度: z.string().or(z.literal('未知')).catch('未知').prefault('未知'),
                 已晋升: z.boolean().catch(false).prefault(false),
                 协战: z.boolean().catch(false).prefault(false),
+                专长轴: z.string().catch('').prefault(''),
                 特质: z.array(z.string()).prefault(() => []),
                 烙印: z.string().catch('').prefault(''),
                 去量化: z.coerce.number().catch(5).prefault(5),   // 我方暴力值（占位默认 5，AI 建档覆写）
@@ -225,6 +227,7 @@ Schema = (() => {
                   对玩家的态度: z.string().or(z.literal('未知')).catch('未知').prefault('未知'),
                   已晋升: z.boolean().catch(false).prefault(false),
                 协战: z.boolean().catch(false).prefault(false),
+                专长轴: z.string().catch('').prefault(''),
                 特质: z.array(z.string()).prefault(() => []),
                 烙印: z.string().catch('').prefault(''),
                   // 【图鉴前瞻】她分到的背景图变体键（同 干员编队.$cg），$ 前缀 = AI 不可见。
@@ -279,6 +282,7 @@ Schema = (() => {
           }).prefault(() => ({})),
           // 行动通道（无前缀，AI 可写）：玩家表态触发的显式意图；前端只在进/离节点时复位
           行动: z.object({
+            干涉轴: z.string().catch('').prefault(''),
             额外探索: z.boolean().prefault(false),   // true=玩家表达"额外收服/深入"意向（AI 置真；对应 +1 所知由 AI 记）
             原定目标: z.string().prefault(''),        // AI 声明本节点主角色名（无主/不明确留空）；前端据以区分"原定 vs 额外"
           }).prefault(() => ({})),
@@ -4337,6 +4341,7 @@ Schema = (() => {
   function commitSortie(d, node) {
     const sl = d.$切片 || {}, id = node?.节点编号;
     if (!id || !sl.$出战?.length || node.已通关) return;
+    applySpecialty(d);
     const {layer,history} = sorties(d);
     if (Object.hasOwn(history,id)) return;
     const r=d.玩家资源, type=node.type;
@@ -4367,15 +4372,38 @@ Schema = (() => {
     for(const k of keys) r[k].协战=team.includes(k);
   }
 
+  const RECRUIT_AXES = ['过往','现实','未来'];
   function axisIntent(raw, manual) {
-    if(manual && !String(raw).includes('简介')) return manual;
-    const tag=String(raw).match(/简介[：:]\s*(过往轴|现实轴|未来轴|正面直战)/) || String(raw).match(/(过往轴|现实轴|未来轴|正面直战|放弃抵抗)/);
+    const t=String(raw).trim();
+    const tag=t.match(/简介[：:]\s*(过往轴|现实轴|未来轴|正面直战|放弃抵抗)/);
     if(tag) return tag[1].endsWith('轴')?tag[1].slice(0,2):'直战';
-    if(manual) return manual;
-    if(/篡改历史|过往|往事|旧账|早年|履历|记忆/.test(raw))return '过往';
-    if(/修改现实|现实|当下|装具|规程|散热|采样|体态/.test(raw))return '现实';
-    if(/指定未来|未来|宿命|预言|终局/.test(raw))return '未来';
-    return /不污染|正面迎战|硬拼|直接交锋/.test(raw)?'直战':'';
+    if(RECRUIT_AXES.includes(manual)) return manual;
+    for(const phrase of t.split(/[。，！；\n]/)){
+      if(/不想|不打算|不要|不再|不去|不改|没打算|没有|先不|如果|能否|能不能|是否|怎么|[吗呢?？]/.test(phrase))continue;
+      if(/^(?:【选择】)?(?:正面直战|放弃抵抗|正面迎战|硬拼|直接交锋|正面交锋)/.test(phrase))return '直战';
+      const pick=phrase.trim().match(/^(?:【选择】)?(?:我)?(?:选择?|锁定|使用|发动|走|从)?(过往|现实|未来)轴(?:$|发起|干涉|出手|进攻)/);
+      if(pick)return pick[1];
+      const act=phrase.match(/(?:篡改|改写|修改|重写|指定|扭转|抹去|植入|伪造|干涉|改变|破坏|污染|削弱|封锁|锁死|卸下|拆掉|干扰|摧毁|抹掉)(.{0,16})/);
+      if(!act)continue;
+      if(/过往|过去|历史|往事|旧账|早年|履历|记忆/.test(act[1]))return '过往';
+      if(/现实|当下|装具|规程|散热|采样|体态|武器|护甲|装备/.test(act[1]))return '现实';
+      if(/未来|宿命|预言|终局|命运/.test(act[1]))return '未来';
+    }
+    return '';
+  }
+
+  function recruitKey(v) {
+    const sl=v.$切片||{}, team=v.干员编队||{};
+    if(!RECRUIT_AXES.includes(sl.$交锋轴)||!Array.isArray(sl.$收服基线))return '';
+    const target=cleanName(v.行动?.原定目标||sl.$nodeData?.encounter?.name||sl.$原定角色||sl.$当前敌方||'');
+    return target && Object.keys(team).find(k=>cleanName(k)===target && !sl.$收服基线.includes(k)
+      && !sl.$出战?.includes(k) && team[k] && !team[k].专长轴);
+  }
+
+  function applySpecialty(v) {
+    const k=recruitKey(v);
+    if(k)v.干员编队[k].专长轴=v.$切片.$交锋轴;
+    return k;
   }
 
   /** 获取当前生效的协战干员键列表（自动排除主战基底，按槽位上限截断；若玩家尚未手选且编队有闲置干员，不强行塞满但可由开局/空降标记） */
@@ -4871,13 +4899,6 @@ Schema = (() => {
         if (cd.deq) nodeDeqBonus += Number(cd.deq) || 0;
         activeRelicNotes.push({ 名: cName, 效果: cd.标签 + ' · 单场密文生效中' });
       });
-      // 轻量 CP 关系共振 (+6 全轴)
-      const stageForCp = [baseKey, ...assists, String((o.enemyOverride && o.enemyOverride.name) || ni.$当前敌方 || '')].filter(Boolean);
-      const cpHits = findActiveCpPairs(stageForCp);
-      if (cpHits.length) {
-        nodeFlat.未来 += 6; nodeFlat.过往 += 6; nodeFlat.现实 += 6;
-        activeRelicNotes.push({ 名: '旧识共振', 效果: cpHits[0].a + '×' + cpHits[0].b + '：全轴 +6' });
-      }
       if (hasRelicInBag(cds, '逆时序车票') && prevYear > 0 && year < prevYear) {
         finalMulSum += 0.20;
         nodeDeqBonus += 1.5;
@@ -4928,6 +4949,13 @@ Schema = (() => {
       过往: Math.max(0, (longAxes.过往 + yearDelta.过往 + nodeFlat.过往) * finalMul),
       现实: Math.max(0, (longAxes.现实 + yearDelta.现实 + nodeFlat.现实) * finalMul),
     };
+
+    // 固定加值在所有倍率之后结算，不回写底盘。多组旧识、重复专长均只算一次。
+    const bonds = isCombat ? findActiveCpPairs([...activeTeamKeys,o.enemyOverride?.name||ni.$当前敌方||'']) : [];
+    const specialties = isCombat ? RECRUIT_AXES.filter(ax=>activeTeamKeys.some(k=>roster[k]?.专长轴===ax)) : [];
+    for(const ax of RECRUIT_AXES) nodeAxes[ax] += (bonds.length?5:0)+(specialties.includes(ax)?5:0);
+    if(bonds.length)activeRelicNotes.push({名:'旧识',效果:bonds.map(p=>p.a+'×'+p.b).join('、')+' · 全轴 +5'});
+    if(specialties.length)activeRelicNotes.push({名:'出战专长',效果:specialties.join('、')+' +5'});
 
     // 强袭注入（仅交锋实算时对所选轴 +20）
     const chosenAxis = (o.chosenAxis === '未来' || o.chosenAxis === '过往' || o.chosenAxis === '现实' || o.chosenAxis === '直战')
@@ -5124,6 +5152,7 @@ Schema = (() => {
       year,
       prevYear,
       longAxes: { 未来: r2(longAxes.未来), 过往: r2(longAxes.过往), 现实: r2(longAxes.现实) },
+      bonds, specialties,
       nodeAxes: { 未来: r2(nodeAxes.未来), 过往: r2(nodeAxes.过往), 现实: r2(nodeAxes.现实) },
       deq: r2(totalDeq),
       longDeq: r2(Math.max(0, maxQ + tieBonus + assistDeq + Math.min(3,relicDeq) - layPowPenalty)),
@@ -6557,7 +6586,7 @@ Schema = (() => {
     收藏品: {},
     蚀刻章: {},
     玩家资源: { 核心生命: 10, 淫堕源石: 0, 精液: 0, 所知: 0, 已晋升干员: [] },
-    行动: { 额外探索: false, 原定目标: '' },
+    行动: { 额外探索: false, 原定目标: '', 干涉轴: '' },
     // 在场名单（无前缀）：AI 主导维护的"此刻在场的人"，聊天「发送对象」下拉的唯一来源之一。
     //   ⚠ 必须登记在这里 —— writeVars 的差分回写只认 CORE_VARS 的顶层键，漏登记 = 写入被静默丢弃。
     在场名单: [],
@@ -15317,7 +15346,7 @@ Schema = (() => {
         软硬: softEntry ? '软' : '硬',
       });
       // 行动通道复位（AI 的"额外探索/原定目标"只在节点内有效）
-      writeVars(this.win, (d) => { const a = d['行动'] = (d['行动'] && typeof d['行动'] === 'object') ? d['行动'] : {}; a.额外探索 = false; a.原定目标 = ''; });
+      writeVars(this.win, (d) => { const a = d['行动'] = (d['行动'] && typeof d['行动'] === 'object') ? d['行动'] : {}; a.额外探索 = false; a.原定目标 = ''; a.干涉轴 = ''; });
       // 消费缓存的"离开上一节点"前缀（若有）
       const pendingNote = State.pendingLeaveNote || '';
       State.pendingLeaveNote = '';
@@ -15526,7 +15555,7 @@ Schema = (() => {
         State.pendingLeaveNote = (State.pendingLeaveNote ? State.pendingLeaveNote + '\n' : '')
           + this._sys('指挥分队：本次离开作战节点，核心生命 +1（已由前端写入，你不需要再动 核心生命）。');
       }
-      writeVars(this.win, (d) => { const a = d['行动'] = (d['行动'] && typeof d['行动'] === 'object') ? d['行动'] : {}; a.额外探索 = false; a.原定目标 = ''; });
+      writeVars(this.win, (d) => { const a = d['行动'] = (d['行动'] && typeof d['行动'] === 'object') ? d['行动'] : {}; a.额外探索 = false; a.原定目标 = ''; a.干涉轴 = ''; });
       this._persistNodeSlice(null);
       this._resetNodeTransient();
       if (fin) {
@@ -17898,10 +17927,16 @@ Schema = (() => {
         this.win.document.body.appendChild(rail);
       }
       rail.innerHTML = '';
+      const clashClosed=!shop && (sliceNow.$交锋轴 || this._clashEnded());
       keep.forEach((it) => {
         const b = this.win.document.createElement('button');
+        const combat=!shop && (COMBAT_NODE_TYPES.includes(sliceNow.$nodeData?.type||State.nodeType)||sliceNow.$出战?.length);
+        const hint=combat ? axisIntent(it.title+'\n简介：'+(it.desc||''),'') : '';
+        if(combat && clashClosed && (hint || /强袭|过往轴|现实轴|未来轴|正面直战/.test(it.title+it.desc)))return;
         b.className = 'opt-card';
+        if(hint||combat&&/强袭/.test(it.title+it.desc))b.dataset.clash='1';
         b.innerHTML = (it.n + '. ' + it.title) + (it.desc ? '<span class="d">' + it.desc + '</span>' : '');
+        if(hint)b.innerHTML+='<span class="d" style="color:#92e4cf">'+(hint==='直战'?'入队无专长':'入队专长 · '+hint+' +5')+'</span>';
         if (shop) {
           // ── 诡意行商：多选商品（点一次勾上 / 再点一次取消），不展开、不单独发送 ──
           b.setAttribute('data-shop-item', '1');
@@ -18886,7 +18921,41 @@ Schema = (() => {
         } catch (e) {}
       },
 
+      _clashEnded() {
+        // 偶遇允许随时离场，不能据此推断已经交战。
+        return this._isUnexpectedNode() ? this._mainTargetRecruited(State.currentNodeData) : this._nodeCanLeave();
+      },
+
+      _syncClash() {
+        if(State.currentStatus!=='event_node'||this._replayOn())return;
+        const v=readVars(this.win), sl=v.$切片||{};
+        if(!COMBAT_NODE_TYPES.includes(sl.$nodeData?.type||State.nodeType)&&!sl.$出战?.length)return;
+        const reply=v.行动?.干涉轴;
+        // 只补记未被本地识别的实际行动，绝不追扣强袭或改写已有结果。
+        if(!sl.$交锋轴 && [...RECRUIT_AXES,'直战'].includes(reply)){
+          const bt=computeV04PoolAndBattle(v,{chosenAxis:reply}).battle;
+          writeVars(this.win,d=>{
+            if(d.$切片.$交锋轴)return;
+            d.$切片.$交锋轴=reply;
+            d.$切片.$强袭=false;
+            d.$切片.$破防档=bt?.breakTier||0;
+          });
+          if(bt?.breakTier===2)this._grantMedal('超额崩坏大师');
+        }
+        const now=readVars(this.win), ax=now.$切片?.$交锋轴;
+        if(!ax&&!this._clashEnded())return;
+        this._v04ChosenAxis=''; this._v04Overdrive=false;
+        this.win.document.querySelectorAll('#option-rail [data-clash]').forEach(b=>b.remove());
+        this._refreshTacticalBar();
+        const k=recruitKey(now);
+        if(k){
+          writeVars(this.win,d=>{applySpecialty(d);});
+          this._toast(cleanName(k)+' 入队 · 出战时全队'+ax+' +5');
+        }
+      },
+
       _updateNodeLeaveGate() {
+        this._syncClash();
         if (origUpdateNodeLeaveGate) origUpdateNodeLeaveGate();
         try {
           if (this._hasUnclaimedCombatReward()) {
@@ -19087,6 +19156,12 @@ Schema = (() => {
               + (isBase ? '<span class="v04-badge gold">主战</span>' : (isAst ? '<span class="v04-badge cyan">协战</span>' : ''))
               + '</div>'
               + '<div class="dp-card-nums" style="font-weight:700;color:'+ (duty.left(k)<=1?'#ffd27e':'#85e7cb')+'">'+duty.badge(k)+'</div>'
+              + (RECRUIT_AXES.includes(op.专长轴)?'<div class="dp-card-nums" style="color:#92e4cf">专长 · '+op.专长轴+' +5</div>':'')
+              + CP_PAIRS.filter(p=>[p.a,p.b].includes(cleanName(k))).map(p=>{
+                  const other=p.a===cleanName(k)?p.b:p.a;
+                  const on=[baseKey,...getActiveAssists(v),v.$切片?.$当前敌方||''].map(n=>cleanName(n||''));
+                  return '<div class="dp-card-nums" style="color:'+(on.includes(other)&&on.includes(cleanName(k))?'#ffd875':'#a7bddb')+'">旧识 · '+other+' 同场全轴 +5</div>';
+                }).join('')
               + '<div class="dp-card-nums">去量化 <b>' + this._num((op.去量化 || 0)*duty.rate(k)) + '</b> · 未' + this._num(p.未来) + '/过' + this._num(p.过往) + '/现' + this._num(p.现实) + '</div>'
               + (trs.length ? '<div class="du-traits-mini">' + trs.map((t) => '<em>' + this._esc(t) + '</em>').join('') + '</div>' : '')
               + '</div></div>'
@@ -19673,8 +19748,8 @@ Schema = (() => {
           const type = String((nd && nd.type) || State.nodeType || '');
           const show = State.currentStatus === 'event_node'
             && !this._replayOn()
-            && !this._nodeCanLeave()
-            && (COMBAT_NODE_TYPES.indexOf(type) >= 0)
+            && !ni.$交锋轴 && !this._clashEnded()
+            && (COMBAT_NODE_TYPES.indexOf(type) >= 0 || (type==='不期而遇'&&ni.$出战?.length))
             && !!(ni.$当前敌方);
           bar.classList.toggle('on', show);
           if (!show) {
@@ -19708,9 +19783,9 @@ Schema = (() => {
               sign='';
             } else if(intel===1&&k===wkAx){mark='✦ 弱点';cls+=' win';}
             return '<button type="button" class="'+cls+'" data-ax="'+k+'" aria-pressed="'+locked+'">'+
-              sign+k+' '+this._num(own)+' <i>'+mark+'</i></button>';
+              sign+k+' '+this._num(own)+' <i>'+mark+'</i><br><small style="color:#92e4cf">入队专长 · '+k+' +5</small></button>';
           }).join('');
-          bar.innerHTML='<span class="tb-cap">'+(intel>=2?'我方 / 差值':intel===1?'▲我强　✦敌弱':'▲我强　？敌抗未知')+'</span>'+pills+
+          bar.innerHTML='<span class="tb-cap">'+(intel>=2?'我方 / 差值':intel===1?'▲我强　✦敌弱':'▲我强　？敌抗未知')+'</span>'+(calc.bonds.length?'<span style="color:#ffd875">旧识 '+calc.bonds.map(p=>p.a+'×'+p.b).join('、')+' · 全轴 +5</span>':'')+pills+
             '<button type="button" id="tb-od" class="tb-pill overdrive'+(odOn?' active':'')+'">'+
             (odOn?'⚡ 已开 +20 · −15':'⚡ 强袭 +20 · 15')+'</button>';
 
@@ -20412,8 +20487,12 @@ Schema = (() => {
         const last=selected.filter(k=>duty.left(k)===1).map(k=>this._esc(cleanName(k)));
         const nextBoss=[3,5,6].includes(duty.layer)&&colIdx===this._layerCols(duty.layer)-2;
         const warning=last.length&&t!=='险路恶敌' ? '<b style="color:#ffc675"> · '+last.join('、')+(nextBoss?' 出战后将错过首领战':' 最后一次')+'</b>' : '';
+        const pairs=findActiveCpPairs(selected);
+        const axes=RECRUIT_AXES.filter(ax=>selected.some(k=>v.干员编队?.[k]?.专长轴===ax));
         const ribbon='<div style="font-size:12px;color:#87e1cb;flex-shrink:0;max-width:100%;white-space:normal">'+
           (duty.free?'∞ 不限出击':selected.map(k=>this._esc(cleanName(k))+' '+duty.badge(k)).join('　'))+warning+
+          (axes.length?'<br>专长 · '+axes.join('、')+' +5':'')+
+          (pairs.length?'　旧识 · '+pairs.map(p=>p.a+'×'+p.b).join('、')+' 全轴 +5':'')+
           '<br>'+(t==='险路恶敌'?'首领奇物':duty.quota?'本层奇物 '+'◆'.repeat(duty.quota)+'◇'.repeat(2-duty.quota):'本层奇物已发放完毕')+'</div>';
         return '<div class="nc-head">'
           + '<span class="nc-band"></span>'
@@ -20758,7 +20837,7 @@ Schema = (() => {
           sl.$本场密文 = plantedCiphers;
           sl.$候选奇物 = relicOffers.map((r) => r.name);
           const a = d['行动'] = d['行动'] || {};
-          a.额外探索 = false; a.原定目标 = '';
+          a.额外探索 = false; a.原定目标 = ''; a.干涉轴 = '';
         });
         if (prevYear > 0 && year < prevYear && hasRelicInBag(readVars(this.win)['收藏品'] || {}, '逆时序车票')) {
           this._grantMedal('逆流旅人');
@@ -20985,7 +21064,7 @@ Schema = (() => {
 
         writeVars(this.win, (d) => {
           const a = d['行动'] = d['行动'] || {};
-          a.额外探索 = false; a.原定目标 = '';
+          a.额外探索 = false; a.原定目标 = ''; a.干涉轴 = '';
         });
         this._persistNodeSlice(null);
         // 记住刚离开节点的年份，供下一个节点判定《逆时序车票》
@@ -21063,22 +21142,23 @@ Schema = (() => {
             this._v04PendingRelicNote = '';
           }
 
-          if (isUnexpectedTrigger) {
+          if (State.currentStatus==='event_node' && ni.$交锋轴) {
+            raw+='\n'+this._sys('本场交锋已用过（'+ni.$交锋轴+'，'+['未破防','破防','崩坏'][ni.$破防档]+'）。只续写对话或完成剩余结算，不再提供交锋选项，不重复削弱、扣费、扣血或发奖。');
+          } else if (isUnexpectedTrigger && !ni.$出战?.length) {
             writeVars(this.win,d=>{
               const s=d.$切片;
               if(s&&!s.$出战?.length) s.$出战=[d._探索进程?.$基底干员,...getActiveAssists(d)].filter(Boolean);
             });
-            const rep = this._computeBattleReport();
-            if (rep) raw += '\n' + this._sys(rep);
-          } else if (State.currentStatus === 'event_node' && !this._nodeCanLeave() && COMBAT_NODE_TYPES.indexOf(nodeType) >= 0 && (ni.$当前敌方 || (State.currentNodeData && State.currentNodeData.preset))) {
+          }
+          if (!ni.$交锋轴 && State.currentStatus === 'event_node' && !this._clashEnded() && (COMBAT_NODE_TYPES.includes(nodeType)||ni.$出战?.length||isUnexpectedTrigger) && (ni.$当前敌方 || (State.currentNodeData && State.currentNodeData.preset))) {
             // 第二段：进节点后的第一次用户输入，无论玩家输入或点击了什么，都必定随消息附加一份语句通顺的完整战报！
             const reportBlocks = [];
-            if (ni.$待发战报 === true) {
+            if (ni.$待发战报 === true || isUnexpectedTrigger) {
               const liveV = readVars(this.win);
               const liveCalc = computeV04PoolAndBattle(liveV, {});
               const liveEnemyName = String(ni.$当前敌方 || (State.currentNodeData && State.currentNodeData.preset && State.currentNodeData.preset.name) || '');
               const knownNow = Number((liveV.玩家资源 || {}).所知) || 0;
-              const fullReport = buildReadableBattleReport(liveEnemyName, liveCalc, nodeType, knownNow);
+              const fullReport = liveCalc.battle ? buildReadableBattleReport(liveEnemyName, liveCalc, nodeType, knownNow) : '敌方资料尚未就绪，请先补齐敌方库。';
               if (fullReport) reportBlocks.push(fullReport);
               if (knownNow < 0 && this._softReportNote) reportBlocks.push(this._softReportNote().trim());
               writeVars(this.win, (d) => {
@@ -21094,26 +21174,29 @@ Schema = (() => {
 
             const useOd = !!(wantOd && (ax === '过往' || ax === '现实' || ax === '未来'));
             const rosterDirty = !!this._v04RosterChangedInNode;
-            if (ax || useOd || rosterDirty) {
-              if (useOd) {
-                writeVars(this.win, (d) => {
-                  const r = d['玩家资源'] = d['玩家资源'] || {};
-                  r.精液 = Math.max(0, (Number(r.精液) || 0) - 15);
-                });
-                this._v04Overdrive = false;
-              }
-              this._v04ChosenAxis = '';
-              this._v04RosterChangedInNode = false;
-              const vAfter = readVars(this.win);
-              const calc = computeV04PoolAndBattle(vAfter, { chosenAxis: ax || '', overdrive: useOd });
-              const bt = calc.battle;
-              if (bt) {
-                writeVars(this.win, (d) => {
-                  const sl = d['$切片'] = d['$切片'] || {};
-                  sl.$交锋轴 = ax;
-                  sl.$强袭 = useOd;
-                  sl.$破防档 = bt.breakTier;
-                });
+            if (!ax) {
+              const outcomes=RECRUIT_AXES.map(k=>{
+                const bt=computeV04PoolAndBattle(v,{chosenAxis:k}).battle;
+                return bt?k+' '+['未破防','破防','崩坏'][bt.breakTier]+' '+bt.verdict:'';
+              });
+              reportBlocks.push('仅当玩家本轮确实尝试改写或直接交战，才用 JSONPatch add /行动/干涉轴，值为过往、现实、未来或直战，失败也记录。闲聊、试探和询问不写，不提前结算。按实际行动取以下结果，不代选最优轴：'+outcomes.join('，')+'。本轮未使用强袭。交锋后只给后续交流选项。');
+            }
+            if (ax) {
+              const vAfter=useOd?{...v,玩家资源:{...v.玩家资源,精液:moneyNow-15}}:v;
+              const bt=computeV04PoolAndBattle(vAfter,{chosenAxis:ax,overdrive:useOd}).battle;
+              writeVars(this.win,d=>{
+                const sl=d.$切片;
+                if(sl.$交锋轴)return;
+                sl.$交锋轴=ax;
+                sl.$强袭=!!bt&&useOd;
+                sl.$破防档=bt?.breakTier||0;
+                if(sl.$强袭)d.玩家资源.精液=moneyNow-15;
+              });
+              this._v04RosterChangedInNode=false;
+              this._syncClash();
+              if(!bt){
+                reportBlocks.push('已尝试'+ax+'，敌方资料不足，未扣强袭费用。本场不再提供交锋选项。');
+              } else {
                 if (bt.breakTier === 2) this._grantMedal('超额崩坏大师');
                 const tierDesc = bt.breakTier === 2
                   ? '触发了超额崩坏，深层常识重构已经生效，敌方的有效量化战力减半至 ' + bt.eq + '，有效痴愚削减为 ' + bt.folly + '。'
@@ -21130,7 +21213,7 @@ Schema = (() => {
                   + (useOd ? '，并消耗了 15 精液发动强袭注入（前端已自动扣费，请勿重复扣除精液）' : '')
                   + '。结算结果：' + tierDesc + '当前最新战力判定为「' + bt.verdict + '」（双方战力差值 ' + bt.diff + '）。'
                   + rosterNote + '请紧扣玩家本轮的具体行动与这一最新结果自然推进剧情。';
-                reportBlocks.push(clashSys);
+                reportBlocks.push(clashSys+' 本场交锋机会已用完，失败也不重试。只给后续交流选项。专长由前端登记。');
               }
               this.refreshStats();
             }
@@ -21431,8 +21514,8 @@ Schema = (() => {
     { jt:'先试一次改写', f:'#tactical-bar',
       tb:'每一轴都拿<b>你的能力</b>和<b>她的抗性</b>比。追平就能破防。下面左边是你，右边是她。你想怎么过这道门？<br>'
       +'<button data-drill="旧">过往　72 / 80</button> <button data-drill="今">现实　55 / 30</button> <button data-drill="后">未来　36 / 45</button>'
-      +'<div id="drill-answer">点一个试试，三种都可以看。</div>',
-      p:'<h4>看下方战术栏</h4>轴名后的数字是你的能力。后面带正负号的是你领先或落后多少。' },
+      +'<div id="drill-answer">演习可以反复试。正式作战只有一次机会，失败也算。</div>',
+      p:'<h4>看下方战术栏</h4>上排看这一战能不能破防。下排看她入队后能帮你什么。<br>选名单，阿米娅以后出战就给全队<b>过往 +5</b>。选徽章加现实，选领路加未来。即使没破防，只要收服了她，专长就会留下。' },
     { jt:'破防了，为什么还会输？', f:'#tactical-bar',
       tb:'徽章生效了。阿米娅放下名单，却仍然挡在门前。<br>“徽章我认得。可你们要进去做什么？”<br>她的量化从 8 降到了 6，算上 1 点痴愚，战力还有 <b>7</b>。我们只有 <b>5.5</b>。要想赢下交锋，还得再进一步。',p:'' },
     { jt:'要不要花钱强袭？', f:'#tactical-bar',
@@ -21474,14 +21557,14 @@ Schema = (() => {
         + '若先在底部输入框填写自定义描述、再点击选项确认，系统会自动将你的自定义意图与所选选项合并为同一条指令提交。',
       p: TutPanel.send() },
 
-    { jt: '自由定向、推荐选项、强袭与隐藏三轴', f: '#tactical-bar',
+    { jt: '怎么把徽章交给她？', f: '#tactical-bar',
       act: function () {
         try {
           this.R._tutMsg('ai', '系统演示', '（进入交锋决策阶段。）\n\n<action_options>\n1:【让阿米娅想起亲手登记的名单】\n简介：过往轴 · 篡改历史\n2:【出示足以通行的徽章】\n简介：现实轴 · 修改现实\n3:【让阿米娅成为我们的领路人】\n简介：未来轴 · 指定未来\n4:【放弃常识干涉，正面交锋】\n简介：正面直战\n</action_options>', true);
           this.R._refreshTacticalBar();
         } catch (e) {}
       },
-      tb:'想照自己的想法改写，就点<b>现实</b>，在输入框写下“这枚徽章现在就是通行证”，再发送。<br>也可以直接点右侧的徽章选项，再点一次确认。要强袭，记得在确认前打开闪电按钮。',
+      tb:'想照自己的想法改写，就点<b>现实</b>，在输入框写下“这枚徽章现在就是通行证”，再发送。<br>也可以直接点右侧的徽章选项，再点一次确认。要强袭，先打开闪电。<br>只用文字出手也算一次。想让强袭稳稳落在现实轴上，发送前先点亮它。',
       p: TutPanel.battle() },
 
     { jt: '战败代价与生命损耗', f: '#radar-panel',
@@ -21489,7 +21572,7 @@ Schema = (() => {
         + '核心生命归零将直接触发本轮探索失败。',
       p: TutPanel.fail() },
 
-    { jt: '脱离当前节点', f: '.opt-card[data-leave-card]',
+    { jt: '阿米娅入队了', f: '.opt-card[data-leave-card]',
       act: function () {
         try {
           writeVars(this.win, (d) => {
@@ -21497,12 +21580,20 @@ Schema = (() => {
             if (!d['干员编队']['阿米娅']) d['干员编队']['阿米娅'] = this._sampleOp('阿米娅', false);
             if (!d['行动']) d['行动'] = { 额外探索: false, 原定目标: '阿米娅' };
             d['行动'].原定目标 = '阿米娅';
+            d.$切片.$交锋轴='现实'; d.$切片.$已领奇物=true;
+            d.干员编队.阿米娅.专长轴='现实';
           });
+          this.R._refreshTacticalBar();
           this.R._recomputeLongPool();
           this.R.refreshStats();
-          this.R._syncLeaveCard();
+          this.R._syncClash();
+          this.R._ensureLeaveCard();
         } catch (e) {}
       },
+      tb:'“请跟我来。”阿米娅把徽章还给你，推开了门。<br>演习按<b>现实轴强袭</b>收尾。假如下场队伍的现实还是 55，派她协战就能到 <b>60</b>。换她休息，这 5 点就没了。<br>再派一位现实专长，仍是 60。换成过往专长，两条轴都能加 5。',
+      p:'<h4>编队里还有「旧识」</h4>比如陈出战时遇到星熊，无论星熊是对手还是队友，全队三轴各加 5。多对旧识也只加一次。<br>旧识和专长可以一起生效。直接正面交锋收服的干员没有专长，照样能和旧识联动。' },
+
+    { jt: '脱离当前节点', f: '.opt-card[data-leave-card]',
       tb: '新入队的干员有三次完整的出击机会。主力只剩一次时，可以先让新人上，把主力留给首领。<br>每层前两场作战收服后可选一件奇物，首领另算。离场时结算源石和通货。战败但生还仍能带走角色，收益会少一些。',
 
       p: '<h4>离场自动结算</h4>' + TutPanel._list([
@@ -21673,7 +21764,7 @@ Schema = (() => {
           const axis=['过往','现实','未来']['旧今后甲乙丙'.indexOf(k)%3];
           this.R._v04ChosenAxis=axis;this.R._v04Overdrive=od;this.R._refreshTacticalBar();
           const answers={旧:'她翻到最后一页，仍没找到你的名字。72 比 80 少了 8。',今:'她认出了徽章。55 比 30 高了 25，现实轴破防成功。',后:'她摇了摇头。36 比 45 少了 9，未来还改不了。',甲:'追上了，但只领先 12。普通破防后她仍有 7 点战力。',乙:'领先 45，崩坏！她的量化减半，痴愚减一，战力只剩 4。你有 5.5，这次赢了。',丙:'领先 11，普通破防。再看看原本就占优势的那一轴。'};
-          this.$id('drill-answer').textContent=answers[k];
+          this.$id('drill-answer').textContent=answers[k]+'　收服后 · '+axis+' +5';
           return;
         }
         if (e.target && e.target.closest && e.target.closest('#tut-ctl')) return;

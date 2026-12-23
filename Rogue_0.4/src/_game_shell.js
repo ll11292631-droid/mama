@@ -111,6 +111,7 @@ Schema = (() => {
                 对玩家的态度: z.string().or(z.literal('未知')).catch('未知').prefault('未知'),
                 已晋升: z.boolean().catch(false).prefault(false),
                 协战: z.boolean().catch(false).prefault(false),
+                专长轴: z.string().catch('').prefault(''),
                 特质: z.array(z.string()).prefault(() => []),
                 烙印: z.string().catch('').prefault(''),
                 // 【图鉴前瞻】她分到的 CG 键（`'<年龄档>-<序号>'`，如 '0-2'，对应 CG_CHART 的数组下标）。
@@ -161,6 +162,7 @@ Schema = (() => {
                 对玩家的态度: z.string().or(z.literal('未知')).catch('未知').prefault('未知'),
                 已晋升: z.boolean().catch(false).prefault(false),
                 协战: z.boolean().catch(false).prefault(false),
+                专长轴: z.string().catch('').prefault(''),
                 特质: z.array(z.string()).prefault(() => []),
                 烙印: z.string().catch('').prefault(''),
                 去量化: z.coerce.number().catch(5).prefault(5),   // 我方暴力值（占位默认 5，AI 建档覆写）
@@ -212,6 +214,7 @@ Schema = (() => {
                   对玩家的态度: z.string().or(z.literal('未知')).catch('未知').prefault('未知'),
                   已晋升: z.boolean().catch(false).prefault(false),
                 协战: z.boolean().catch(false).prefault(false),
+                专长轴: z.string().catch('').prefault(''),
                 特质: z.array(z.string()).prefault(() => []),
                 烙印: z.string().catch('').prefault(''),
                   // 【图鉴前瞻】她分到的背景图变体键（同 干员编队.$cg），$ 前缀 = AI 不可见。
@@ -266,6 +269,7 @@ Schema = (() => {
           }).prefault(() => ({})),
           // 行动通道（无前缀，AI 可写）：玩家表态触发的显式意图；前端只在进/离节点时复位
           行动: z.object({
+            干涉轴: z.string().catch('').prefault(''),
             额外探索: z.boolean().prefault(false),   // true=玩家表达"额外收服/深入"意向（AI 置真；对应 +1 所知由 AI 记）
             原定目标: z.string().prefault(''),        // AI 声明本节点主角色名（无主/不明确留空）；前端据以区分"原定 vs 额外"
           }).prefault(() => ({})),
@@ -4758,7 +4762,7 @@ Schema = (() => {
     收藏品: {},
     蚀刻章: {},
     玩家资源: { 核心生命: 10, 淫堕源石: 0, 精液: 0, 所知: 0, 已晋升干员: [] },
-    行动: { 额外探索: false, 原定目标: '' },
+    行动: { 额外探索: false, 原定目标: '', 干涉轴: '' },
     // 在场名单（无前缀）：AI 主导维护的"此刻在场的人"，聊天「发送对象」下拉的唯一来源之一。
     //   ⚠ 必须登记在这里 —— writeVars 的差分回写只认 CORE_VARS 的顶层键，漏登记 = 写入被静默丢弃。
     在场名单: [],
@@ -13476,7 +13480,7 @@ Schema = (() => {
         软硬: softEntry ? '软' : '硬',
       });
       // 行动通道复位（AI 的"额外探索/原定目标"只在节点内有效）
-      writeVars(this.win, (d) => { const a = d['行动'] = (d['行动'] && typeof d['行动'] === 'object') ? d['行动'] : {}; a.额外探索 = false; a.原定目标 = ''; });
+      writeVars(this.win, (d) => { const a = d['行动'] = (d['行动'] && typeof d['行动'] === 'object') ? d['行动'] : {}; a.额外探索 = false; a.原定目标 = ''; a.干涉轴 = ''; });
       // 消费缓存的"离开上一节点"前缀（若有）
       const pendingNote = State.pendingLeaveNote || '';
       State.pendingLeaveNote = '';
@@ -13685,7 +13689,7 @@ Schema = (() => {
         State.pendingLeaveNote = (State.pendingLeaveNote ? State.pendingLeaveNote + '\n' : '')
           + this._sys('指挥分队：本次离开作战节点，核心生命 +1（已由前端写入，你不需要再动 核心生命）。');
       }
-      writeVars(this.win, (d) => { const a = d['行动'] = (d['行动'] && typeof d['行动'] === 'object') ? d['行动'] : {}; a.额外探索 = false; a.原定目标 = ''; });
+      writeVars(this.win, (d) => { const a = d['行动'] = (d['行动'] && typeof d['行动'] === 'object') ? d['行动'] : {}; a.额外探索 = false; a.原定目标 = ''; a.干涉轴 = ''; });
       this._persistNodeSlice(null);
       this._resetNodeTransient();
       if (fin) {
@@ -16089,10 +16093,16 @@ Schema = (() => {
         this.win.document.body.appendChild(rail);
       }
       rail.innerHTML = '';
+      const clashClosed=!shop && (sliceNow.$交锋轴 || this._clashEnded());
       keep.forEach((it) => {
         const b = this.win.document.createElement('button');
+        const combat=!shop && (COMBAT_NODE_TYPES.includes(sliceNow.$nodeData?.type||State.nodeType)||sliceNow.$出战?.length);
+        const hint=combat ? axisIntent(it.title+'\n简介：'+(it.desc||''),'') : '';
+        if(combat && clashClosed && (hint || /强袭|过往轴|现实轴|未来轴|正面直战/.test(it.title+it.desc)))return;
         b.className = 'opt-card';
+        if(hint||combat&&/强袭/.test(it.title+it.desc))b.dataset.clash='1';
         b.innerHTML = (it.n + '. ' + it.title) + (it.desc ? '<span class="d">' + it.desc + '</span>' : '');
+        if(hint)b.innerHTML+='<span class="d" style="color:#92e4cf">'+(hint==='直战'?'入队无专长':'入队专长 · '+hint+' +5')+'</span>';
         if (shop) {
           // ── 诡意行商：多选商品（点一次勾上 / 再点一次取消），不展开、不单独发送 ──
           b.setAttribute('data-shop-item', '1');
@@ -16233,7 +16243,7 @@ Schema = (() => {
       // 草稿命中战斗关键词：确认后、发送前拼战报（与玩家发送出口同规则，System 路径兜底不遗漏）
       // 同样加"无对手不开战"守卫：不期而遇无目标角色时，此间没有可打的人。
       // 收束态也不再拼战报（额外探索已耗尽，不得靠关键字再塞一场新战斗）。
-      if (draft && BATTLE_KEYWORD_RE.test(combined) && Router._nodeHasTarget() && Router._isUnexpectedNode() && !Router._nodeExploreExhausted()) {
+      if (draft && !readVars(win).$切片?.$交锋轴 && BATTLE_KEYWORD_RE.test(combined) && Router._nodeHasTarget() && Router._isUnexpectedNode() && !Router._nodeExploreExhausted()) {
         try {
           const rep = Router._computeBattleReport();
           if (rep) combined += '\n' + Router._sys(rep);

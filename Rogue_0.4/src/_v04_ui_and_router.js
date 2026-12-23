@@ -842,7 +842,41 @@
         } catch (e) {}
       },
 
+      _clashEnded() {
+        // 偶遇允许随时离场，不能据此推断已经交战。
+        return this._isUnexpectedNode() ? this._mainTargetRecruited(State.currentNodeData) : this._nodeCanLeave();
+      },
+
+      _syncClash() {
+        if(State.currentStatus!=='event_node'||this._replayOn())return;
+        const v=readVars(this.win), sl=v.$切片||{};
+        if(!COMBAT_NODE_TYPES.includes(sl.$nodeData?.type||State.nodeType)&&!sl.$出战?.length)return;
+        const reply=v.行动?.干涉轴;
+        // 只补记未被本地识别的实际行动，绝不追扣强袭或改写已有结果。
+        if(!sl.$交锋轴 && [...RECRUIT_AXES,'直战'].includes(reply)){
+          const bt=computeV04PoolAndBattle(v,{chosenAxis:reply}).battle;
+          writeVars(this.win,d=>{
+            if(d.$切片.$交锋轴)return;
+            d.$切片.$交锋轴=reply;
+            d.$切片.$强袭=false;
+            d.$切片.$破防档=bt?.breakTier||0;
+          });
+          if(bt?.breakTier===2)this._grantMedal('超额崩坏大师');
+        }
+        const now=readVars(this.win), ax=now.$切片?.$交锋轴;
+        if(!ax&&!this._clashEnded())return;
+        this._v04ChosenAxis=''; this._v04Overdrive=false;
+        this.win.document.querySelectorAll('#option-rail [data-clash]').forEach(b=>b.remove());
+        this._refreshTacticalBar();
+        const k=recruitKey(now);
+        if(k){
+          writeVars(this.win,d=>{applySpecialty(d);});
+          this._toast(cleanName(k)+' 入队 · 出战时全队'+ax+' +5');
+        }
+      },
+
       _updateNodeLeaveGate() {
+        this._syncClash();
         if (origUpdateNodeLeaveGate) origUpdateNodeLeaveGate();
         try {
           if (this._hasUnclaimedCombatReward()) {
@@ -1043,6 +1077,12 @@
               + (isBase ? '<span class="v04-badge gold">主战</span>' : (isAst ? '<span class="v04-badge cyan">协战</span>' : ''))
               + '</div>'
               + '<div class="dp-card-nums" style="font-weight:700;color:'+ (duty.left(k)<=1?'#ffd27e':'#85e7cb')+'">'+duty.badge(k)+'</div>'
+              + (RECRUIT_AXES.includes(op.专长轴)?'<div class="dp-card-nums" style="color:#92e4cf">专长 · '+op.专长轴+' +5</div>':'')
+              + CP_PAIRS.filter(p=>[p.a,p.b].includes(cleanName(k))).map(p=>{
+                  const other=p.a===cleanName(k)?p.b:p.a;
+                  const on=[baseKey,...getActiveAssists(v),v.$切片?.$当前敌方||''].map(n=>cleanName(n||''));
+                  return '<div class="dp-card-nums" style="color:'+(on.includes(other)&&on.includes(cleanName(k))?'#ffd875':'#a7bddb')+'">旧识 · '+other+' 同场全轴 +5</div>';
+                }).join('')
               + '<div class="dp-card-nums">去量化 <b>' + this._num((op.去量化 || 0)*duty.rate(k)) + '</b> · 未' + this._num(p.未来) + '/过' + this._num(p.过往) + '/现' + this._num(p.现实) + '</div>'
               + (trs.length ? '<div class="du-traits-mini">' + trs.map((t) => '<em>' + this._esc(t) + '</em>').join('') + '</div>' : '')
               + '</div></div>'
@@ -1629,8 +1669,8 @@
           const type = String((nd && nd.type) || State.nodeType || '');
           const show = State.currentStatus === 'event_node'
             && !this._replayOn()
-            && !this._nodeCanLeave()
-            && (COMBAT_NODE_TYPES.indexOf(type) >= 0)
+            && !ni.$交锋轴 && !this._clashEnded()
+            && (COMBAT_NODE_TYPES.indexOf(type) >= 0 || (type==='不期而遇'&&ni.$出战?.length))
             && !!(ni.$当前敌方);
           bar.classList.toggle('on', show);
           if (!show) {
@@ -1664,9 +1704,9 @@
               sign='';
             } else if(intel===1&&k===wkAx){mark='✦ 弱点';cls+=' win';}
             return '<button type="button" class="'+cls+'" data-ax="'+k+'" aria-pressed="'+locked+'">'+
-              sign+k+' '+this._num(own)+' <i>'+mark+'</i></button>';
+              sign+k+' '+this._num(own)+' <i>'+mark+'</i><br><small style="color:#92e4cf">入队专长 · '+k+' +5</small></button>';
           }).join('');
-          bar.innerHTML='<span class="tb-cap">'+(intel>=2?'我方 / 差值':intel===1?'▲我强　✦敌弱':'▲我强　？敌抗未知')+'</span>'+pills+
+          bar.innerHTML='<span class="tb-cap">'+(intel>=2?'我方 / 差值':intel===1?'▲我强　✦敌弱':'▲我强　？敌抗未知')+'</span>'+(calc.bonds.length?'<span style="color:#ffd875">旧识 '+calc.bonds.map(p=>p.a+'×'+p.b).join('、')+' · 全轴 +5</span>':'')+pills+
             '<button type="button" id="tb-od" class="tb-pill overdrive'+(odOn?' active':'')+'">'+
             (odOn?'⚡ 已开 +20 · −15':'⚡ 强袭 +20 · 15')+'</button>';
 
@@ -2367,8 +2407,12 @@
         const last=selected.filter(k=>duty.left(k)===1).map(k=>this._esc(cleanName(k)));
         const nextBoss=[3,5,6].includes(duty.layer)&&colIdx===this._layerCols(duty.layer)-2;
         const warning=last.length&&t!=='险路恶敌' ? '<b style="color:#ffc675"> · '+last.join('、')+(nextBoss?' 出战后将错过首领战':' 最后一次')+'</b>' : '';
+        const pairs=findActiveCpPairs(selected);
+        const axes=RECRUIT_AXES.filter(ax=>selected.some(k=>v.干员编队?.[k]?.专长轴===ax));
         const ribbon='<div style="font-size:12px;color:#87e1cb;flex-shrink:0;max-width:100%;white-space:normal">'+
           (duty.free?'∞ 不限出击':selected.map(k=>this._esc(cleanName(k))+' '+duty.badge(k)).join('　'))+warning+
+          (axes.length?'<br>专长 · '+axes.join('、')+' +5':'')+
+          (pairs.length?'　旧识 · '+pairs.map(p=>p.a+'×'+p.b).join('、')+' 全轴 +5':'')+
           '<br>'+(t==='险路恶敌'?'首领奇物':duty.quota?'本层奇物 '+'◆'.repeat(duty.quota)+'◇'.repeat(2-duty.quota):'本层奇物已发放完毕')+'</div>';
         return '<div class="nc-head">'
           + '<span class="nc-band"></span>'
@@ -2713,7 +2757,7 @@
           sl.$本场密文 = plantedCiphers;
           sl.$候选奇物 = relicOffers.map((r) => r.name);
           const a = d['行动'] = d['行动'] || {};
-          a.额外探索 = false; a.原定目标 = '';
+          a.额外探索 = false; a.原定目标 = ''; a.干涉轴 = '';
         });
         if (prevYear > 0 && year < prevYear && hasRelicInBag(readVars(this.win)['收藏品'] || {}, '逆时序车票')) {
           this._grantMedal('逆流旅人');
@@ -2940,7 +2984,7 @@
 
         writeVars(this.win, (d) => {
           const a = d['行动'] = d['行动'] || {};
-          a.额外探索 = false; a.原定目标 = '';
+          a.额外探索 = false; a.原定目标 = ''; a.干涉轴 = '';
         });
         this._persistNodeSlice(null);
         // 记住刚离开节点的年份，供下一个节点判定《逆时序车票》
@@ -3018,22 +3062,23 @@
             this._v04PendingRelicNote = '';
           }
 
-          if (isUnexpectedTrigger) {
+          if (State.currentStatus==='event_node' && ni.$交锋轴) {
+            raw+='\n'+this._sys('本场交锋已用过（'+ni.$交锋轴+'，'+['未破防','破防','崩坏'][ni.$破防档]+'）。只续写对话或完成剩余结算，不再提供交锋选项，不重复削弱、扣费、扣血或发奖。');
+          } else if (isUnexpectedTrigger && !ni.$出战?.length) {
             writeVars(this.win,d=>{
               const s=d.$切片;
               if(s&&!s.$出战?.length) s.$出战=[d._探索进程?.$基底干员,...getActiveAssists(d)].filter(Boolean);
             });
-            const rep = this._computeBattleReport();
-            if (rep) raw += '\n' + this._sys(rep);
-          } else if (State.currentStatus === 'event_node' && !this._nodeCanLeave() && COMBAT_NODE_TYPES.indexOf(nodeType) >= 0 && (ni.$当前敌方 || (State.currentNodeData && State.currentNodeData.preset))) {
+          }
+          if (!ni.$交锋轴 && State.currentStatus === 'event_node' && !this._clashEnded() && (COMBAT_NODE_TYPES.includes(nodeType)||ni.$出战?.length||isUnexpectedTrigger) && (ni.$当前敌方 || (State.currentNodeData && State.currentNodeData.preset))) {
             // 第二段：进节点后的第一次用户输入，无论玩家输入或点击了什么，都必定随消息附加一份语句通顺的完整战报！
             const reportBlocks = [];
-            if (ni.$待发战报 === true) {
+            if (ni.$待发战报 === true || isUnexpectedTrigger) {
               const liveV = readVars(this.win);
               const liveCalc = computeV04PoolAndBattle(liveV, {});
               const liveEnemyName = String(ni.$当前敌方 || (State.currentNodeData && State.currentNodeData.preset && State.currentNodeData.preset.name) || '');
               const knownNow = Number((liveV.玩家资源 || {}).所知) || 0;
-              const fullReport = buildReadableBattleReport(liveEnemyName, liveCalc, nodeType, knownNow);
+              const fullReport = liveCalc.battle ? buildReadableBattleReport(liveEnemyName, liveCalc, nodeType, knownNow) : '敌方资料尚未就绪，请先补齐敌方库。';
               if (fullReport) reportBlocks.push(fullReport);
               if (knownNow < 0 && this._softReportNote) reportBlocks.push(this._softReportNote().trim());
               writeVars(this.win, (d) => {
@@ -3049,26 +3094,29 @@
 
             const useOd = !!(wantOd && (ax === '过往' || ax === '现实' || ax === '未来'));
             const rosterDirty = !!this._v04RosterChangedInNode;
-            if (ax || useOd || rosterDirty) {
-              if (useOd) {
-                writeVars(this.win, (d) => {
-                  const r = d['玩家资源'] = d['玩家资源'] || {};
-                  r.精液 = Math.max(0, (Number(r.精液) || 0) - 15);
-                });
-                this._v04Overdrive = false;
-              }
-              this._v04ChosenAxis = '';
-              this._v04RosterChangedInNode = false;
-              const vAfter = readVars(this.win);
-              const calc = computeV04PoolAndBattle(vAfter, { chosenAxis: ax || '', overdrive: useOd });
-              const bt = calc.battle;
-              if (bt) {
-                writeVars(this.win, (d) => {
-                  const sl = d['$切片'] = d['$切片'] || {};
-                  sl.$交锋轴 = ax;
-                  sl.$强袭 = useOd;
-                  sl.$破防档 = bt.breakTier;
-                });
+            if (!ax) {
+              const outcomes=RECRUIT_AXES.map(k=>{
+                const bt=computeV04PoolAndBattle(v,{chosenAxis:k}).battle;
+                return bt?k+' '+['未破防','破防','崩坏'][bt.breakTier]+' '+bt.verdict:'';
+              });
+              reportBlocks.push('仅当玩家本轮确实尝试改写或直接交战，才用 JSONPatch add /行动/干涉轴，值为过往、现实、未来或直战，失败也记录。闲聊、试探和询问不写，不提前结算。按实际行动取以下结果，不代选最优轴：'+outcomes.join('，')+'。本轮未使用强袭。交锋后只给后续交流选项。');
+            }
+            if (ax) {
+              const vAfter=useOd?{...v,玩家资源:{...v.玩家资源,精液:moneyNow-15}}:v;
+              const bt=computeV04PoolAndBattle(vAfter,{chosenAxis:ax,overdrive:useOd}).battle;
+              writeVars(this.win,d=>{
+                const sl=d.$切片;
+                if(sl.$交锋轴)return;
+                sl.$交锋轴=ax;
+                sl.$强袭=!!bt&&useOd;
+                sl.$破防档=bt?.breakTier||0;
+                if(sl.$强袭)d.玩家资源.精液=moneyNow-15;
+              });
+              this._v04RosterChangedInNode=false;
+              this._syncClash();
+              if(!bt){
+                reportBlocks.push('已尝试'+ax+'，敌方资料不足，未扣强袭费用。本场不再提供交锋选项。');
+              } else {
                 if (bt.breakTier === 2) this._grantMedal('超额崩坏大师');
                 const tierDesc = bt.breakTier === 2
                   ? '触发了超额崩坏，深层常识重构已经生效，敌方的有效量化战力减半至 ' + bt.eq + '，有效痴愚削减为 ' + bt.folly + '。'
@@ -3085,7 +3133,7 @@
                   + (useOd ? '，并消耗了 15 精液发动强袭注入（前端已自动扣费，请勿重复扣除精液）' : '')
                   + '。结算结果：' + tierDesc + '当前最新战力判定为「' + bt.verdict + '」（双方战力差值 ' + bt.diff + '）。'
                   + rosterNote + '请紧扣玩家本轮的具体行动与这一最新结果自然推进剧情。';
-                reportBlocks.push(clashSys);
+                reportBlocks.push(clashSys+' 本场交锋机会已用完，失败也不重试。只给后续交流选项。专长由前端登记。');
               }
               this.refreshStats();
             }

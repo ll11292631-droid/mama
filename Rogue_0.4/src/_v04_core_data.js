@@ -789,6 +789,7 @@
   function commitSortie(d, node) {
     const sl = d.$切片 || {}, id = node?.节点编号;
     if (!id || !sl.$出战?.length || node.已通关) return;
+    applySpecialty(d);
     const {layer,history} = sorties(d);
     if (Object.hasOwn(history,id)) return;
     const r=d.玩家资源, type=node.type;
@@ -819,15 +820,38 @@
     for(const k of keys) r[k].协战=team.includes(k);
   }
 
+  const RECRUIT_AXES = ['过往','现实','未来'];
   function axisIntent(raw, manual) {
-    if(manual && !String(raw).includes('简介')) return manual;
-    const tag=String(raw).match(/简介[：:]\s*(过往轴|现实轴|未来轴|正面直战)/) || String(raw).match(/(过往轴|现实轴|未来轴|正面直战|放弃抵抗)/);
+    const t=String(raw).trim();
+    const tag=t.match(/简介[：:]\s*(过往轴|现实轴|未来轴|正面直战|放弃抵抗)/);
     if(tag) return tag[1].endsWith('轴')?tag[1].slice(0,2):'直战';
-    if(manual) return manual;
-    if(/篡改历史|过往|往事|旧账|早年|履历|记忆/.test(raw))return '过往';
-    if(/修改现实|现实|当下|装具|规程|散热|采样|体态/.test(raw))return '现实';
-    if(/指定未来|未来|宿命|预言|终局/.test(raw))return '未来';
-    return /不污染|正面迎战|硬拼|直接交锋/.test(raw)?'直战':'';
+    if(RECRUIT_AXES.includes(manual)) return manual;
+    for(const phrase of t.split(/[。，！；\n]/)){
+      if(/不想|不打算|不要|不再|不去|不改|没打算|没有|先不|如果|能否|能不能|是否|怎么|[吗呢?？]/.test(phrase))continue;
+      if(/^(?:【选择】)?(?:正面直战|放弃抵抗|正面迎战|硬拼|直接交锋|正面交锋)/.test(phrase))return '直战';
+      const pick=phrase.trim().match(/^(?:【选择】)?(?:我)?(?:选择?|锁定|使用|发动|走|从)?(过往|现实|未来)轴(?:$|发起|干涉|出手|进攻)/);
+      if(pick)return pick[1];
+      const act=phrase.match(/(?:篡改|改写|修改|重写|指定|扭转|抹去|植入|伪造|干涉|改变|破坏|污染|削弱|封锁|锁死|卸下|拆掉|干扰|摧毁|抹掉)(.{0,16})/);
+      if(!act)continue;
+      if(/过往|过去|历史|往事|旧账|早年|履历|记忆/.test(act[1]))return '过往';
+      if(/现实|当下|装具|规程|散热|采样|体态|武器|护甲|装备/.test(act[1]))return '现实';
+      if(/未来|宿命|预言|终局|命运/.test(act[1]))return '未来';
+    }
+    return '';
+  }
+
+  function recruitKey(v) {
+    const sl=v.$切片||{}, team=v.干员编队||{};
+    if(!RECRUIT_AXES.includes(sl.$交锋轴)||!Array.isArray(sl.$收服基线))return '';
+    const target=cleanName(v.行动?.原定目标||sl.$nodeData?.encounter?.name||sl.$原定角色||sl.$当前敌方||'');
+    return target && Object.keys(team).find(k=>cleanName(k)===target && !sl.$收服基线.includes(k)
+      && !sl.$出战?.includes(k) && team[k] && !team[k].专长轴);
+  }
+
+  function applySpecialty(v) {
+    const k=recruitKey(v);
+    if(k)v.干员编队[k].专长轴=v.$切片.$交锋轴;
+    return k;
   }
 
   /** 获取当前生效的协战干员键列表（自动排除主战基底，按槽位上限截断；若玩家尚未手选且编队有闲置干员，不强行塞满但可由开局/空降标记） */
@@ -1323,13 +1347,6 @@
         if (cd.deq) nodeDeqBonus += Number(cd.deq) || 0;
         activeRelicNotes.push({ 名: cName, 效果: cd.标签 + ' · 单场密文生效中' });
       });
-      // 轻量 CP 关系共振 (+6 全轴)
-      const stageForCp = [baseKey, ...assists, String((o.enemyOverride && o.enemyOverride.name) || ni.$当前敌方 || '')].filter(Boolean);
-      const cpHits = findActiveCpPairs(stageForCp);
-      if (cpHits.length) {
-        nodeFlat.未来 += 6; nodeFlat.过往 += 6; nodeFlat.现实 += 6;
-        activeRelicNotes.push({ 名: '旧识共振', 效果: cpHits[0].a + '×' + cpHits[0].b + '：全轴 +6' });
-      }
       if (hasRelicInBag(cds, '逆时序车票') && prevYear > 0 && year < prevYear) {
         finalMulSum += 0.20;
         nodeDeqBonus += 1.5;
@@ -1380,6 +1397,13 @@
       过往: Math.max(0, (longAxes.过往 + yearDelta.过往 + nodeFlat.过往) * finalMul),
       现实: Math.max(0, (longAxes.现实 + yearDelta.现实 + nodeFlat.现实) * finalMul),
     };
+
+    // 固定加值在所有倍率之后结算，不回写底盘。多组旧识、重复专长均只算一次。
+    const bonds = isCombat ? findActiveCpPairs([...activeTeamKeys,o.enemyOverride?.name||ni.$当前敌方||'']) : [];
+    const specialties = isCombat ? RECRUIT_AXES.filter(ax=>activeTeamKeys.some(k=>roster[k]?.专长轴===ax)) : [];
+    for(const ax of RECRUIT_AXES) nodeAxes[ax] += (bonds.length?5:0)+(specialties.includes(ax)?5:0);
+    if(bonds.length)activeRelicNotes.push({名:'旧识',效果:bonds.map(p=>p.a+'×'+p.b).join('、')+' · 全轴 +5'});
+    if(specialties.length)activeRelicNotes.push({名:'出战专长',效果:specialties.join('、')+' +5'});
 
     // 强袭注入（仅交锋实算时对所选轴 +20）
     const chosenAxis = (o.chosenAxis === '未来' || o.chosenAxis === '过往' || o.chosenAxis === '现实' || o.chosenAxis === '直战')
@@ -1576,6 +1600,7 @@
       year,
       prevYear,
       longAxes: { 未来: r2(longAxes.未来), 过往: r2(longAxes.过往), 现实: r2(longAxes.现实) },
+      bonds, specialties,
       nodeAxes: { 未来: r2(nodeAxes.未来), 过往: r2(nodeAxes.过往), 现实: r2(nodeAxes.现实) },
       deq: r2(totalDeq),
       longDeq: r2(Math.max(0, maxQ + tieBonus + assistDeq + Math.min(3,relicDeq) - layPowPenalty)),

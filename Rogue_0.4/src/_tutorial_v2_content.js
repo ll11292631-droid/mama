@@ -217,8 +217,8 @@
     { jt:'先试一次改写', f:'#tactical-bar',
       tb:'每一轴都拿<b>你的能力</b>和<b>她的抗性</b>比。追平就能破防。下面左边是你，右边是她。你想怎么过这道门？<br>'
       +'<button data-drill="旧">过往　72 / 80</button> <button data-drill="今">现实　55 / 30</button> <button data-drill="后">未来　36 / 45</button>'
-      +'<div id="drill-answer">点一个试试，三种都可以看。</div>',
-      p:'<h4>看下方战术栏</h4>轴名后的数字是你的能力。后面带正负号的是你领先或落后多少。' },
+      +'<div id="drill-answer">演习可以反复试。正式作战只有一次机会，失败也算。</div>',
+      p:'<h4>看下方战术栏</h4>上排看这一战能不能破防。下排看她入队后能帮你什么。<br>选名单，阿米娅以后出战就给全队<b>过往 +5</b>。选徽章加现实，选领路加未来。即使没破防，只要收服了她，专长就会留下。' },
     { jt:'破防了，为什么还会输？', f:'#tactical-bar',
       tb:'徽章生效了。阿米娅放下名单，却仍然挡在门前。<br>“徽章我认得。可你们要进去做什么？”<br>她的量化从 8 降到了 6，算上 1 点痴愚，战力还有 <b>7</b>。我们只有 <b>5.5</b>。要想赢下交锋，还得再进一步。',p:'' },
     { jt:'要不要花钱强袭？', f:'#tactical-bar',
@@ -260,14 +260,14 @@
         + '若先在底部输入框填写自定义描述、再点击选项确认，系统会自动将你的自定义意图与所选选项合并为同一条指令提交。',
       p: TutPanel.send() },
 
-    { jt: '自由定向、推荐选项、强袭与隐藏三轴', f: '#tactical-bar',
+    { jt: '怎么把徽章交给她？', f: '#tactical-bar',
       act: function () {
         try {
           this.R._tutMsg('ai', '系统演示', '（进入交锋决策阶段。）\n\n<action_options>\n1:【让阿米娅想起亲手登记的名单】\n简介：过往轴 · 篡改历史\n2:【出示足以通行的徽章】\n简介：现实轴 · 修改现实\n3:【让阿米娅成为我们的领路人】\n简介：未来轴 · 指定未来\n4:【放弃常识干涉，正面交锋】\n简介：正面直战\n</action_options>', true);
           this.R._refreshTacticalBar();
         } catch (e) {}
       },
-      tb:'想照自己的想法改写，就点<b>现实</b>，在输入框写下“这枚徽章现在就是通行证”，再发送。<br>也可以直接点右侧的徽章选项，再点一次确认。要强袭，记得在确认前打开闪电按钮。',
+      tb:'想照自己的想法改写，就点<b>现实</b>，在输入框写下“这枚徽章现在就是通行证”，再发送。<br>也可以直接点右侧的徽章选项，再点一次确认。要强袭，先打开闪电。<br>只用文字出手也算一次。想让强袭稳稳落在现实轴上，发送前先点亮它。',
       p: TutPanel.battle() },
 
     { jt: '战败代价与生命损耗', f: '#radar-panel',
@@ -275,7 +275,7 @@
         + '核心生命归零将直接触发本轮探索失败。',
       p: TutPanel.fail() },
 
-    { jt: '脱离当前节点', f: '.opt-card[data-leave-card]',
+    { jt: '阿米娅入队了', f: '.opt-card[data-leave-card]',
       act: function () {
         try {
           writeVars(this.win, (d) => {
@@ -283,12 +283,20 @@
             if (!d['干员编队']['阿米娅']) d['干员编队']['阿米娅'] = this._sampleOp('阿米娅', false);
             if (!d['行动']) d['行动'] = { 额外探索: false, 原定目标: '阿米娅' };
             d['行动'].原定目标 = '阿米娅';
+            d.$切片.$交锋轴='现实'; d.$切片.$已领奇物=true;
+            d.干员编队.阿米娅.专长轴='现实';
           });
+          this.R._refreshTacticalBar();
           this.R._recomputeLongPool();
           this.R.refreshStats();
-          this.R._syncLeaveCard();
+          this.R._syncClash();
+          this.R._ensureLeaveCard();
         } catch (e) {}
       },
+      tb:'“请跟我来。”阿米娅把徽章还给你，推开了门。<br>演习按<b>现实轴强袭</b>收尾。假如下场队伍的现实还是 55，派她协战就能到 <b>60</b>。换她休息，这 5 点就没了。<br>再派一位现实专长，仍是 60。换成过往专长，两条轴都能加 5。',
+      p:'<h4>编队里还有「旧识」</h4>比如陈出战时遇到星熊，无论星熊是对手还是队友，全队三轴各加 5。多对旧识也只加一次。<br>旧识和专长可以一起生效。直接正面交锋收服的干员没有专长，照样能和旧识联动。' },
+
+    { jt: '脱离当前节点', f: '.opt-card[data-leave-card]',
       tb: '新入队的干员有三次完整的出击机会。主力只剩一次时，可以先让新人上，把主力留给首领。<br>每层前两场作战收服后可选一件奇物，首领另算。离场时结算源石和通货。战败但生还仍能带走角色，收益会少一些。',
 
       p: '<h4>离场自动结算</h4>' + TutPanel._list([
@@ -459,7 +467,7 @@
           const axis=['过往','现实','未来']['旧今后甲乙丙'.indexOf(k)%3];
           this.R._v04ChosenAxis=axis;this.R._v04Overdrive=od;this.R._refreshTacticalBar();
           const answers={旧:'她翻到最后一页，仍没找到你的名字。72 比 80 少了 8。',今:'她认出了徽章。55 比 30 高了 25，现实轴破防成功。',后:'她摇了摇头。36 比 45 少了 9，未来还改不了。',甲:'追上了，但只领先 12。普通破防后她仍有 7 点战力。',乙:'领先 45，崩坏！她的量化减半，痴愚减一，战力只剩 4。你有 5.5，这次赢了。',丙:'领先 11，普通破防。再看看原本就占优势的那一轴。'};
-          this.$id('drill-answer').textContent=answers[k];
+          this.$id('drill-answer').textContent=answers[k]+'　收服后 · '+axis+' +5';
           return;
         }
         if (e.target && e.target.closest && e.target.closest('#tut-ctl')) return;

@@ -6,12 +6,12 @@ const game=read('index_new.js'), tut=read('tutorial_v2.js');
 new Function(game);new Function(tut);
 const core=read('src/_v04_core_data.js');
 const ctx=game.slice(game.indexOf('  function diffCtx('),game.indexOf('\n  }',game.indexOf('  function diffCtx('))+4);
-const {sorties,arrange,commitSortie,calc,intent,medals,diffCtx}=new Function(`
+const {applySpecialty,sorties,arrange,commitSortie,calc,intent,medals,diffCtx}=new Function(`
  const FULL_LAYERS=[1,2,3,4,5],SHORT_LAYERS=[1,3,5],HIDDEN_LAYER=6,PROMOTE_COST_DEFAULT=4,State={},COMBAT_NODE_TYPES=['作战','紧急作战','险路恶敌'];
  const cleanName=String, hasNamed=(b,k)=>!!b[k],eraRanges=()=>[],YOUTH_WEAKNESS_EXEMPT=new Set();
  ${ctx}
  ${core}
- return {sorties,arrange,commitSortie,calc:computeV04PoolAndBattle,intent:axisIntent,medals:MEDAL_DB,diffCtx}
+ return {applySpecialty,sorties,arrange,commitSortie,calc:computeV04PoolAndBattle,intent:axisIntent,medals:MEDAL_DB,diffCtx}
 `)();
 assert.ok(medals.平地摔);
 assert.deepEqual([0,1,2,3,4,5,6].map(d=>10-diffCtx(d).hpPenalty),[10,9,8,6,5,5,3]);
@@ -20,6 +20,35 @@ assert.equal(intent('回忆过去的记忆','现实'),'现实');
 const op=q=>({去量化:q,污染:{过往:70,现实:45,未来:45}});
 const v={干员编队:{A:op(8),B:op(6),C:op(5),D:op(4)},玩家资源:{核心生命:6,所知:0,精液:20,淫堕源石:0},$难度:{档位:3,分队:'后勤分队'},_探索进程:{$当前层数:1,$基底干员:'A'},$切片:{$入战生命:6,$出战:['A','B','C'],$破防档:2,$nodeData:{type:'作战'}}};
 const e={name:'X',量化:9,痴愚:2,污染:{过往:31,现实:45,未来:70}};
+assert.equal(intent('想聊聊你的过去和未来吗？',''),'');
+assert.equal(intent('我试着改写她的记忆',''),'过往');
+assert.equal(intent('我决定拆掉她的武器',''),'现实');
+assert.equal(intent('扭转她的命运',''),'未来');
+assert.equal(intent('先不改写现实',''),'');
+{
+ const t=structuredClone(v);
+ Object.assign(t.$切片,{$收服基线:['A','B','C','D'],$原定角色:'陈',$交锋轴:'现实',$破防档:0});
+ t.干员编队.陈=op(8);
+ assert.equal(applySpecialty(t),'陈');
+ t.$切片.$交锋轴='未来';
+ assert.ok(!applySpecialty(t));
+ assert.equal(t.干员编队.陈.专长轴,'现实');
+ t._探索进程.$基底干员='陈';
+ t.干员编队.星熊={...op(4),协战:true,专长轴:'现实'};
+ const stats=()=>calc(t,{enemyOverride:{...e,name:'塔露拉'}});
+ const both=stats();
+ assert.equal(both.bonds.length,2);
+ t.干员编队.陈.专长轴='';
+ assert.deepEqual(stats().nodeAxes,both.nodeAxes);
+ t.干员编队.星熊.专长轴='';
+ assert.equal(stats().nodeAxes.现实+5,both.nodeAxes.现实);
+ t.干员编队.陈.专长轴='现实';
+ t.干员编队.星熊.协战=false;
+ const plain=calc(t,{enemyOverride:e});
+ for(const k of ['过往','现实','未来'])assert.equal(plain.nodeAxes[k]+5,stats().nodeAxes[k]);
+ t.行动={原定目标:'D'};
+ assert.ok(!applySpecialty(t));
+}
 const battle=(od=false)=>calc(v,{enemyOverride:e,chosenAxis:'过往',overdrive:od}).battle;
 assert.equal(battle().breakTier,1);e.污染.过往=30;assert.equal(battle().breakTier,2);
 e.污染.过往=55;assert.equal(battle(true).breakTier,1);

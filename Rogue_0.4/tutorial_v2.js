@@ -15188,7 +15188,7 @@ Schema = (() => {
       if (!TUTORIAL_MODE) return null;
       const L = Number(layer) || 1;
       const C = Number(col) || 0;
-      if (L === 1 && C === 0 && type === '作战') return { name: '阿米娅', quant: 5, folly: 1, axes: [55, 42, 62] };
+      if (L === 1 && C === 0 && type === '作战') return { name: '阿米娅', quant: 8, folly: 1, axes: [45, 80, 30] };
       if (L === 1 && C === 1 && type === '不期而遇') return { name: '铃兰', quant: 4, folly: 0, axes: [38, 38, 40] };
       if (L === 2 && C === 2 && type === '险路恶敌') return { name: '泥岩', quant: 8, folly: 2, axes: [68, 58, 75] };
       return null;
@@ -20311,6 +20311,7 @@ Schema = (() => {
           }
         }
 
+        preset = this._tutorialNodePreset(type,colIdx,layer) || preset;
         const allCarried = !!(preset && preset.__allCarried);
         const wouldBeName = allCarried ? String(preset.name || '') : '';
         const basePreset = allCarried ? null : (preset ? JSON.parse(JSON.stringify(preset)) : null);
@@ -21377,37 +21378,12 @@ Schema = (() => {
   };
 
   const TUT_STEPS = [
-    { jt: '战术导览沙盒', f: '#root',
-      tb: '挑一名主战，带队打到第五层。遇见想带走的人，先想办法破防，再赢下交锋。<br>接下来试选一次。这里不会发消息，也不会改动存档。<br>'
-        + '<i>点击画面任意位置推进下一步；右上角可随时回退或退出导览。</i>',
-      p: '<h4>导览操作</h4>' + TutPanel._list([
-        '点击任意空白处推进步骤',
-        '右侧面板提供当前模块机制速查',
-        '点击「退出教程」立即关闭沙盒且不留痕迹',
-      ]) },
-
-    { jt: '顶栏资源与档案页', f: '#dev-hp',
-      tb: '顶栏左侧实时显示三项核心资源：<b>核心生命</b>、<b>淫堕源石</b>、<b>精液</b>。<br>'
-        + '中部四项常驻档案页可随时调阅：<b>收藏品库 / 干员编队 / 出战编组 / 时间轴</b>。<br>'
-        + '右侧提供<b>全屏切换 / 紧急熔断</b>（主动结算放弃本局）<b>/ 退出终端</b>。',
+    { jt: '第一次出门', f: '#home-go',
+      tb: '从这里出发，沿路招募干员，打到第五层。喜欢谁就把谁带上，下一场她就能帮你对付别人。<br>这次先走一小段，看看怎么把守门的人变成自己人。练习不消耗存档资源，也不会发送消息。',
+      p: '<h4>新手教程</h4>点空白处继续。遇到按钮可以试选，右上角可以回退或退出。' },
+    { jt: '选个难度', f: '#home-diff',
+      tb:'只想看剧情，可以选 <b>0</b>，干员能一直出战。想试试怎么调兵，选 <b>1</b>。这次就按难度 1 来。<br>顶栏的核心生命是整队的。输一场会扣血，扣光了才算这局失败。',
       p: TutPanel.topBar() },
-
-    { jt: '试一手　／　哪条路能破防？', f: '#root',
-      tb: '你要改写一场决斗。左边是你的能力，右边是她的抗性。<b>左边不小于右边，就能破防。</b><br>'
-        + '<button data-drill="旧">过往　72 / 80</button> <button data-drill="今">现实　55 / 30</button> <button data-drill="后">未来　36 / 45</button>'
-        + '<div id="drill-answer">选一条试试。答错可以再选。</div>',
-      p: '<h4>同一场决斗，三种改法</h4>过往　改写当年的约定<br>现实　更换眼前的规则<br>未来　指定决斗的结局' },
-    { jt: '再试一手　／　强袭留给哪一轴？', f: '#root',
-      tb: '这次想打出<b>崩坏</b>。领先 40 点才够，强袭花 15 精液，给选中的轴加 20。<br>'
-        + '<button data-drill="甲">过往　85 / 75</button> <button data-drill="乙">现实　52 / 30</button> <button data-drill="丙">未来　64 / 50</button>'
-        + '<div id="drill-answer">选一轴发动强袭。先比较差值。</div>',
-      p: '<h4>破防之后还要比战力</h4>常规破防削去对方四分之一量化。崩坏削去一半，痴愚再减一。看最后的胜、平、负。' },
-    { jt: '初见　／　看不到抗性时', f: '#root',
-      tb: '第一次见面，<b>▲</b> 标出你的强项，<b>？</b> 表示对方抗性未知。没把握就先试自己的强项，熟悉她也可以押别的轴。<br>解锁侵蚀图鉴后，<b>✦</b> 标出她的弱点。活化后能看到每轴差值和胜负。敌人最弱的一轴，未必是你领先最多的一轴。',p:'' },
-
-    { jt: '终端首页配置', f: '#home-go',
-      tb: '先试<b>难度 0</b>，生命 10，出击不限次，生命耗尽仍会失败。短对局只走第 1、3、5 层。<br>想体验轮换，从难度 1 开始。难度 3 为标准局，5 和 6 要两轴达标。',
-      p: TutPanel.home() },
 
     { jt: '演练航线概览', f: '#root',
       tb: '本轮沙盒演练采用<b>双层六节点</b>浓缩航线：<br>'
@@ -21417,70 +21393,55 @@ Schema = (() => {
 
     { jt: '编组阶段：五大战术分队', f: '.sq-card[data-k="后勤分队"]',
       act: function () { try { this.R.switchView('preparation'); } catch (e) {} },
-      tb: '进入探索整备后，首先择定<b>战术分队</b>。<br>'
-        + 'v0.4a 现已完整开放五大分队：<b>后勤分队 / 指挥分队 / 集群分队 / 矛头分队 / 我已启动分队</b>，各具专属构筑流派与起始奇物。',
+      tb: '分队决定你出门时有什么。先选<b>后勤分队</b>，多带些钱。第一战要是打不过，正好能拿来发动强袭。',
       p: TutPanel.squads() },
-
-    { jt:'留谁打首领？', f:'#root',
-      tb:'<b>●●● 满额　　●●○ 九折　　●○○ 八折　　○○○ 休整</b><br>难度 1 起，主战和协战每场都用一次。手里只剩一格的主力，这仗打完就不能再上。想留给首领，先换上刚入队的新人。换层全员恢复。<br>点「出战编组 → 按状态编队」可以快速换人。',
-      p:'<h4>谁在贡献战力</h4>出战者最高战力 ＋ 协战支援 ＋ 奇物与分队加成（合计最多 3）− 层间磨蚀。<br>主战决定三轴底盘。休整时不提供战力。' },
 
     { jt: '编组阶段：主战干员', f: '#prep-spec',
       act: function () { State.pendingSquad = '后勤分队'; const b = this.$$('#sq-next'); if (b) b.click(); },
-      tb: '第二步选定<b>主战干员</b>，其三轴数值将作为全队初始底盘。<br>'
-        + '可通过「🎲 抽一名干员」随机征召，或从「🫙 标本库」调遣历次通关归档的活化干员。探索途中通过顶栏<b>「出战编组」</b>进入<b>出战编组台</b>统一调整主战与协战席位（「干员编队」专用于检视档案与晋升）。',
-      p: '<h4>底盘与支援</h4>' + TutPanel._list([
-        '主战干员：按出击状态提供三轴底盘',
-        '协战干员：按阶段提供主轴/副轴与战力加成',
-        '非战斗期可随时在出战编组台调整；开打后锁定',
-      ]) },
+      tb: '主战负责带队，她擅长的事，你也更容易办到。协战在旁边帮忙。<br>这次用陈和提丰的演练数据。打完第一场，你就能换人了。',p:'' },
 
     { jt: '整备完成与出发', f: '#prep-start',
       act: function () { const r = this.$$('#prep-random'); if (r) r.click(); this.delay(120, () => { const s = this.$$('#prep-start'); if (s) s.click(); }); },
-      tb: '沙盒已自动完成干员抽取并发起探索：后勤分队起始补给与奇物<b>《源石理财存折》</b>已同步入账。<br>'
-        + '出发操作仅初始化航线与面板状态，进入首个地图节点时才会生成首段遭遇战报。',
-      p: '<h4>后勤分队起始配置</h4>' + TutPanel._kv([
-        ['10', '核心生命'],
-        ['2', '淫堕源石'],
-        ['25', '精液'],
-        ['奇物', '《源石理财存折》（离开节点生息）'],
-      ]) },
+      tb: '后勤分队给了你 2 枚源石和 25 精液。源石留着晋升，精液可以在战斗中花，也能带去商店。',p:'' },
 
     { jt: '层间航线图与协战挂载', f: '.map-node',
       act: function () {
         State.currentLayer = 1;
         writeVars(this.win, (d) => {
           if (d['玩家资源']) d['玩家资源'].所知 = 3;
-          const bag = d['干员编队'] = d['干员编队'] || {};
-          if (!bag['提丰']) {
-            const op = bag['提丰'] = this._sampleOp('提丰', true);
-            op.协战 = true;
-          }
+          const main=this._sampleOp('陈',false), help=this._sampleOp('提丰',true);
+          main.去量化=4; main.污染={未来:21,过往:68,现实:51};
+          help.去量化=4; help.污染={未来:50,过往:40,现实:40}; help.协战=true;
+          d.干员编队={陈:main,提丰:help}; d._探索进程.$基底干员='陈';
+          d.$难度.档位=1;
         });
         try { this.R._recomputeLongPool(); this.R.refreshStats(); this.R.switchView('map_navigation'); } catch (e) {}
       },
-      tb: '航线图自左向右逐列解锁。为便于演示，沙盒已将一名活化干员挂载至<b>协战席</b>，并将<b>所知</b>调整为 3。<br>'
-        + '点击任意可用节点将滑出右侧<b>战术确认栏</b>，再次确认后方可正式进场。',
-      p: TutPanel.nodes() },
+      tb:'从左往右走。第一站是作战，点开它，看看谁跟你去。',p:TutPanel.nodes() },
 
-    { jt: '确认栏：盲押时序与密文板宣告', f: '#node-confirm',
-      act: function () { const n = this.$$('.map-node:not(.locked):not(.passed)'); if (n) n.click(); },
-      tb: '右侧确认栏整合了出战席位速览、<b>盲押 3 年时序拨动</b>与<b>一次性密文板宣告</b>：<br>'
-        + '· <b>所知 ≥ 1</b> 探明区间风险，<b>所知 ≥ 3</b> 额外感知目标特质；第一档 <b>±3 年免费</b>，第二档 <b>±6 年所知 +1</b>，出发前可回拨退还（进场按目标真实年代结算，越界拒改回滚并惩罚）。<br>'
-        + '· 持有<b>密文板</b>时可在此贴入 1~2 块，仅对本场生效的高反差规则会在进场瞬间消耗激活。',
-      p: TutPanel.eraShift() },
-
-    { jt: '作战进场与面板对比', f: '#node-hud',
-      act: function () { const b = this.$id('nc-go'); if (b) b.click(); },
-      tb: '进入作战节点后，系统会先呈现<b>初见开场</b>与敌方建档数值；<b>完整中文战报</b>将在你进入节点后的<b>第一次发言或点击选项时自动随消息附加</b>，无论采取何种通关方式都能准确接住。<br>'
-        + '顶部状态条标示当前节点类型、所处泰拉历年份及交锋目标。',
-      p: TutPanel.battle() },
-
-    { jt: '快捷检视：雷达构成与立绘状态卡', f: '#radar-panel',
-      act: function () { try { this.R._showRadarBreakdown(true); } catch (e) {} },
-      tb: '<b>悬停或点击右下角三轴雷达</b>，即可呼出<b>四区数值构成表</b>，直观查阅主战底盘、协战支援、层间沉淀与奇物加成明细。<br>'
-        + '同理，<b>悬停或点击舞台上的角色立绘</b>会弹出<b>角色战术状态卡</b>，显示三轴压制差值、特质与生效奇物烙印，并支持一键切换主战/协战。',
-      p: TutPanel.inspect() },
+    { jt:'出发前，看看名字旁的圆点', f:'#node-confirm',
+      act:function(){this.$$('.map-node:not(.locked):not(.passed)')?.click();},
+      tb:'<b>从难度 1 开始，每名干员每层最多出战三次。</b>主战和协战都算。每打一场，下一场的战力和三轴就少一成。到了下一层，次数和实力一起恢复。<br>陈和提丰现在都是 ●●●。打完这场，两人都会剩两次，同一场里多说几句话不多扣。',
+      p:'<h4>本次出战</h4>●●●　全力<br>●●○　九折<br>●○○　八折，最后一次<br>○○○　休整到下一层' },
+    { jt:'第一战 · 关卡前', f:'#node-hud',
+      act:function(){if(State.currentStatus!=='event_node')this.$id('nc-go')?.click();},
+      tb:'阿米娅拦在门口，手里拿着通行名单。<br>“抱歉，名单上没有你们。我不能放你们过去。”<br>你可以和她正面交锋。不过，要是能改写她认定的事实呢？',p:'' },
+    { jt:'你想改哪一件事？', f:'#tactical-bar',
+      tb:'选一条轴，就有一次改写故事的机会。你选的轴决定了从哪里下手。<br><b>过往</b>　出发前，阿米娅亲自把你们写进了名单。<br><b>现实</b>　从现在起，带着这枚徽章就能通行。<br><b>未来</b>　她将亲自带你们穿过这道门。<br>改写成功还能削弱她的战力，游戏里叫<b>破防</b>。',p:'' },
+    { jt:'先试一次改写', f:'#tactical-bar',
+      tb:'每一轴都拿<b>你的能力</b>和<b>她的抗性</b>比。追平就能破防。下面左边是你，右边是她。你想怎么过这道门？<br>'
+      +'<button data-drill="旧">过往　72 / 80</button> <button data-drill="今">现实　55 / 30</button> <button data-drill="后">未来　36 / 45</button>'
+      +'<div id="drill-answer">点一个试试，三种都可以看。</div>',
+      p:'<h4>看下方战术栏</h4>轴名后的数字是你的能力。后面带正负号的是你领先或落后多少。' },
+    { jt:'破防了，为什么还会输？', f:'#tactical-bar',
+      tb:'徽章生效了。阿米娅放下名单，却仍然挡在门前。<br>“徽章我认得。可你们要进去做什么？”<br>她的量化从 8 降到了 6，算上 1 点痴愚，战力还有 <b>7</b>。我们只有 <b>5.5</b>。要想赢下交锋，还得再进一步。',p:'' },
+    { jt:'要不要花钱强袭？', f:'#tactical-bar',
+      tb:'强袭花 15 精液，让你选的轴临时加 20。领先达到 <b>40</b>，普通破防就会变成<b>崩坏</b>。沿用刚才的名单和徽章，这笔钱花在哪一轴才够翻盘？<br>'
+      +'<button data-drill="甲">过往　差 8</button> <button data-drill="乙">现实　领先 25</button> <button data-drill="丙">未来　差 9</button>'
+      +'<div id="drill-answer">点一下预演强袭，不扣钱。</div>',p:'' },
+    { jt:'正式探索时，为什么会有问号？', f:'#tactical-bar',
+      act:function(){this.R._v04Overdrive=false;this.R._v04ChosenAxis='';this.R._refreshTacticalBar();},
+      tb:'练习时能看见双方的数值。第一次在正式探索里见到她，敌方抗性通常是 <b>？</b>。<b>▲</b> 只是你最强的一轴。还记得刚才的过往吗？72 很高，照样没过她的 80。<br>图鉴解锁侵蚀后，<b>✦</b> 会标出她的弱点。活化或归档后，才能像刚才那样预览胜负。',p:'' },
 
     { jt: '剧情视窗与翻页', f: '#gal-box',
       act: function () {
@@ -21516,15 +21477,11 @@ Schema = (() => {
     { jt: '自由定向、推荐选项、强袭与隐藏三轴', f: '#tactical-bar',
       act: function () {
         try {
-          this.R._tutMsg('ai', '系统演示', '（进入交锋决策阶段。）\n\n<action_options>\n1:【改写往昔履历】\n简介：过往轴 · 篡改历史\n2:【重构当下规程】\n简介：现实轴 · 修改现实\n3:【锚定宿命终局】\n简介：未来轴 · 指定未来\n4:【放弃常识干涉，正面交锋】\n简介：正面直战\n</action_options>', true);
+          this.R._tutMsg('ai', '系统演示', '（进入交锋决策阶段。）\n\n<action_options>\n1:【让阿米娅想起亲手登记的名单】\n简介：过往轴 · 篡改历史\n2:【出示足以通行的徽章】\n简介：现实轴 · 修改现实\n3:【让阿米娅成为我们的领路人】\n简介：未来轴 · 指定未来\n4:【放弃常识干涉，正面交锋】\n简介：正面直战\n</action_options>', true);
           this.R._refreshTacticalBar();
         } catch (e) {}
       },
-      tb: '交锋决策分为两种互斥路径：<br>'
-        + '· <b>输入框上方三轴胶囊（自由定向）</b>：当你打算在输入框<b>自己自由发言</b>时，点选对应轴附加给本次行动；<br>'
-        + '· <b>右侧行动选项</b>：不想自己编剧情时直接按推荐行动走。<b>两者互斥，点选其一会自动取消另一边</b>。<br>'
-        + '· 强袭花 15 精液给所选轴加 20。看胜负再决定是否值得用。<br>'
-        + '· <b>隐藏三轴（图鉴盲选）</b>：正式对局中，从未解锁过图鉴的敌人会<b>隐藏三轴抗性</b>需盲猜弱点；解锁过「侵蚀」立绘后提示最弱轴，解锁「活化」立绘或归入标本库后才会显示完整三轴与雷达红蓝叠图。',
+      tb:'想照自己的想法改写，就点<b>现实</b>，在输入框写下“这枚徽章现在就是通行证”，再发送。<br>也可以直接点右侧的徽章选项，再点一次确认。要强袭，记得在确认前打开闪电按钮。',
       p: TutPanel.battle() },
 
     { jt: '战败代价与生命损耗', f: '#radar-panel',
@@ -21546,7 +21503,7 @@ Schema = (() => {
           this.R._syncLeaveCard();
         } catch (e) {}
       },
-      tb: '每层前两场作战收服后可选一件奇物，首领另算。离场时结算源石和通货。战败但生还仍能带走角色，收益会少一些。',
+      tb: '新入队的干员有三次完整的出击机会。主力只剩一次时，可以先让新人上，把主力留给首领。<br>每层前两场作战收服后可选一件奇物，首领另算。离场时结算源石和通货。战败但生还仍能带走角色，收益会少一些。',
 
       p: '<h4>离场自动结算</h4>' + TutPanel._list([
         '指挥分队：紧急或首领胜利回 1，至开局上限',
@@ -21591,7 +21548,7 @@ Schema = (() => {
     { jt: '跨层推进与三轴沉淀', f: '.map-node',
       act: function () { try { this.R._leaveNode(); } catch (e) {} },
       tb: '离开层末节点后自动进入第 2 层。<br>'
-        + '每深入一层，基础底盘三轴将经历一次<b>层间沉淀衰减</b>，而奇物的<b>乘算初始底盘加成</b>与固定加成可有效对冲深层衰减——及时将货币转化为奇物与干员晋升是稳固战线的关键。',
+        + '陈和提丰又能各打三次了。越往深处走，队伍的基础三轴会越低，记得用源石晋升，或在商店补些奇物。',
       p: TutPanel.inspect() },
 
     { jt: '闲暇娱乐与安全屋晋升', f: '#node-hud',
@@ -21660,13 +21617,13 @@ Schema = (() => {
       this.win = win; this.R = Router; this.cleared = false;
       localStat = JSON.parse(JSON.stringify(CORE_VARS));
       localStat.玩家资源 = { 核心生命: 10, 淫堕源石: 0, 精液: 0, 所知: 0, 已晋升干员: [] };
-      localStat.$难度 = { 档位: 0, 分队: '后勤分队' };
+      localStat.$难度 = { 档位: 1, 分队: '后勤分队' };
       localStat.$衰减档 = 0.8;
       if (localStat._全局资产) localStat._全局资产.首次通关标记 = false;
       localStat.标本库 = { '2101': { '铃兰2101': this._sampleOp('铃兰', true) }, '2102': { '阿米娅2102': this._sampleOp('阿米娅', false) } };
       tutorialLog = [];
       tutorialMsgSeq = 0;
-      State.pendingDifficulty = 0;
+      State.pendingDifficulty = 1;
       State.pendingSquad = '后勤分队';
       this._mount();
       try { Router.switchView('out_of_game'); } catch (e) {}
@@ -21712,8 +21669,11 @@ Schema = (() => {
         const b=e.target.closest?.('[data-drill]');
         if(b){
           e.stopPropagation();
-          const answers={旧:'还差 8。你的最高值也可能撞上她最强的防线。',今:'对了！55 − 30 = 25，现实轴能破防。',后:'还差 9，换条路试试。',甲:'强袭后领先 30，还差 10。',乙:'对了！52 + 20 − 30 = 42，打出崩坏。',丙:'强袭后领先 34，还差 6。'};
-          this.$id('drill-answer').textContent=answers[b.dataset.drill];
+          const k=b.dataset.drill,od='甲乙丙'.includes(k);
+          const axis=['过往','现实','未来']['旧今后甲乙丙'.indexOf(k)%3];
+          this.R._v04ChosenAxis=axis;this.R._v04Overdrive=od;this.R._refreshTacticalBar();
+          const answers={旧:'她翻到最后一页，仍没找到你的名字。72 比 80 少了 8。',今:'她认出了徽章。55 比 30 高了 25，现实轴破防成功。',后:'她摇了摇头。36 比 45 少了 9，未来还改不了。',甲:'追上了，但只领先 12。普通破防后她仍有 7 点战力。',乙:'领先 45，崩坏！她的量化减半，痴愚减一，战力只剩 4。你有 5.5，这次赢了。',丙:'领先 11，普通破防。再看看原本就占优势的那一轴。'};
+          this.$id('drill-answer').textContent=answers[k];
           return;
         }
         if (e.target && e.target.closest && e.target.closest('#tut-ctl')) return;
@@ -21779,6 +21739,10 @@ Schema = (() => {
         });
       } catch (e) {}
       try { if (st.act) st.act.call(this); } catch (e) { console.warn('[战术导览] 步骤执行异常', i, e && e.message); }
+      if(st.f==='#tactical-bar'){
+        this.R._v04ChosenAxis=st.jt.startsWith('破防了')?'现实':'';
+        this.R._v04Overdrive=false;this.R._refreshTacticalBar();
+      }
       this.say(st.jt, st.tb, st.f, st.p);
       this.delay(160, () => { if (this.i === i && st.f) this.focus(st.f); });
     },

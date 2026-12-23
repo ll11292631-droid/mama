@@ -245,7 +245,7 @@ rep(
       if (!TUTORIAL_MODE) return null;
       const L = Number(layer) || 1;
       const C = Number(col) || 0;
-      if (L === 1 && C === 0 && type === '作战') return { name: '阿米娅', quant: 5, folly: 1, axes: [55, 42, 62] };
+      if (L === 1 && C === 0 && type === '作战') return { name: '阿米娅', quant: 8, folly: 1, axes: [45, 80, 30] };
       if (L === 1 && C === 1 && type === '不期而遇') return { name: '铃兰', quant: 4, folly: 0, axes: [38, 38, 40] };
       if (L === 2 && C === 2 && type === '险路恶敌') return { name: '泥岩', quant: 8, folly: 2, axes: [68, 58, 75] };
       return null;
@@ -263,6 +263,12 @@ rep(
       if (TUTORIAL_MODE) { try { Tut.start(this.win, this); } catch (e) { console.warn('[战术导览] 启动异常', e && e.message); } }`,
   '⑫ 启动教程'
 );
+
+rep('        const allCarried = !!(preset && preset.__allCarried);\n        const wouldBeName = allCarried ? String(preset.name || \'\') : \'\';\n        const basePreset =',
+    `        preset = this._tutorialNodePreset(type,colIdx,layer) || preset;
+        const allCarried = !!(preset && preset.__allCarried);
+        const wouldBeName = allCarried ? String(preset.name || '') : '';
+        const basePreset =`, '教学地图固定对手');
 
 // ⑬ 追加教程层（位于 installV04Enhancements() 之后，确保继承全部 v0.4a 增强特性）
 const tail = src.lastIndexOf('\n});');

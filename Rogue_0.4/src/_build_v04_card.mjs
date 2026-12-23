@@ -1,24 +1,17 @@
-// 构建器：从原版 集批的非线性存在.png（只读）打包全新实验版 V3 角色卡 集批的非线性存在v0.4_实验版.png
-//   node src/jczl_v04/_build_v04_card.mjs
-// 输出：
-//   1) src/jczl_v04/集批的非线性存在v0.4_实验版.png
-//   2) D:\SillyT\SillyTavern\data\default-user\characters\集批的非线性存在v0.4_实验版.png
-// 严格不修改原版角色卡！
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SRC_PNG = 'D:\\SillyT\\SillyTavern\\data\\default-user\\characters\\集批的非线性存在.png';
-const DIR = path.join('src', 'jczl_v04');
-const WB_PATH = path.join(DIR, '妓程战略v0.4_实验版.json');
+const SRC_PNG = 'card/集批的非线性存在v0.4_实验版.png';
+const DIR = '.';
+const WB_PATH = 'worldbook/妓程战略v0.4a.json';
 const GAME_JS = path.join(DIR, 'index_new.js');
 const WS_JS = path.join(DIR, 'jczl_workshop.js');
 const TUT_JS = path.join(DIR, 'tutorial_v2.js');
 
-const OUT_LOCAL = path.join(DIR, '集批的非线性存在v0.4_实验版.png');
-const OUT_ST = 'D:\\SillyT\\SillyTavern\\data\\default-user\\characters\\集批的非线性存在v0.4_实验版.png';
+const OUT_LOCAL = 'card/集批的非线性存在v0.4a.png';
 
-const CARD_NAME = '集批的非线性存在v0.4_实验版';
-const WORLD_NAME = '妓程战略v0.4_实验版';
+const CARD_NAME = '集批的非线性存在v0.4a';
+const WORLD_NAME = '妓程战略v0.4a';
 
 // ── PNG 块解析与 CRC32 ───────────────────────────────────────────────────────────────────
 const CRC_TABLE = (() => {
@@ -149,20 +142,15 @@ for (const [label, code] of [['index_new.js', gameCode], ['jczl_workshop.js', ws
 const card = JSON.parse(JSON.stringify(baseCard));
 card.name = CARD_NAME;
 card.data.name = CARD_NAME;
-card.data.character_version = '0.4-exp';
+card.data.character_version = '0.4a';
 card.data.extensions = card.data.extensions || {};
 card.data.extensions.world = WORLD_NAME;
 card.data.character_book = convertWbToCharBook(wb);
 
-// 同步 alternate_greetings[0] 里的 <Initvar> 新增隐藏字段
-if (Array.isArray(card.data.alternate_greetings) && card.data.alternate_greetings[0]) {
-  card.data.alternate_greetings[0] = card.data.alternate_greetings[0].replace(
-    /(\$终局分支:\s*''\r?\n\s*\$隐藏关:\s*'')/,
-    `$1\n  $上一节点年份: 0\n  $交锋轴: ''\n  $强袭: false\n  $破防档: 0\n  $拨动成功: false\n  $待发战报: false\n  $已领奇物: false\n  $本场密文: []\n  $生效场效: []\n  $候选奇物: []\n$密文板:\n  持有: []\n  离场计数: 0`
-  );
+for(const k of ['first_mes','creator_notes','description']){
+ for(const o of [card,card.data]) if(typeof o[k]==='string')o[k]=o[k].replaceAll('v0.4_实验版','v0.4a');
 }
-
-// 同步 tavern_helper.scripts（保留 MVU 状态栏脚本，替换并启用本地实验版 0.4 / 创意工坊 0.4 / 新手教程 0.4，并预置远端分支在线版 0.4）
+card.data.alternate_greetings=card.data.alternate_greetings?.map(s=>s.replace('  $破防档: 0',()=> '  $破防档: 0\n  $出战: []\n  $入战生命: 0').replace("  $基底干员: ''",()=> "  $基底干员: ''\n  $轮换: {层: 0, 战斗: {}}"));
 const th = card.data.extensions.tavern_helper = card.data.extensions.tavern_helper || { scripts: [], variables: {} };
 const origScripts = Array.isArray(th.scripts) ? th.scripts : [];
 const mvuScript = origScripts.find((s) => /MVU/i.test(String(s.name || '')));
@@ -186,31 +174,31 @@ const cloneScript = (tpl, patch) => Object.assign({
 const nextScripts = [];
 if (mvuScript) nextScripts.push(JSON.parse(JSON.stringify(mvuScript)));
 nextScripts.push(cloneScript(localTpl, {
-  name: '本地实验版0.4',
-  id: 'v04-exp-local-game-0001',
+  name: '本地实验版0.4a',
+  id: 'v04a-exp-local-game-0001',
   enabled: true,
-  info: '妓程战略 v0.4 实验突破版（本地内嵌，即开即玩）',
+  info: '妓程战略 v0.4a 轮换版（本地内嵌，即开即玩）',
   content: gameCode,
 }));
 nextScripts.push(cloneScript(onlineTpl, {
-  name: '在线更新版本0.4（实验分支）',
-  id: 'v04-exp-online-game-0002',
+  name: '在线更新版本0.4a（实验分支）',
+  id: 'v04a-exp-online-game-0002',
   enabled: false,
-  info: '指向 GitHub mama@exp/rogue-0.4/Rogue_0.4/index_new.js，启用前请关闭本地实验版0.4',
-  content: `import 'https://gcore.jsdelivr.net/gh/ll11292631-droid/mama@exp/rogue-0.4/Rogue_0.4/index_new.js';`,
+  info: '指向 GitHub mama@exp/rogue-0.4a/Rogue_0.4/index_new.js，启用前请关闭本地实验版0.4a',
+  content: `import 'https://gcore.jsdelivr.net/gh/ll11292631-droid/mama@exp/rogue-0.4a/Rogue_0.4/index_new.js';`,
 }));
 nextScripts.push(cloneScript(wsTpl, {
-  name: '创意工坊0.4',
-  id: 'v04-exp-workshop-0003',
+  name: '创意工坊0.4a',
+  id: 'v04a-exp-workshop-0003',
   enabled: true,
-  info: '自定义角色、特质标签与专属反差奇物工坊（v0.4）',
+  info: '自定义角色、特质标签与专属反差奇物工坊（v0.4a）',
   content: wsCode,
 }));
 nextScripts.push(cloneScript(tutTpl, {
-  name: '新手教程0.4',
-  id: 'v04-exp-tutorial-0004',
+  name: '新手教程0.4a',
+  id: 'v04a-exp-tutorial-0004',
   enabled: true,
-  info: '独立沙盒战术导览（v0.4，不污染存档与聊天）',
+  info: '独立沙盒战术导览（v0.4a，不污染存档与聊天）',
   content: tutCode,
 }));
 
@@ -236,10 +224,8 @@ for (const c of chunks) {
 
 const outBuf = Buffer.concat(outParts);
 fs.writeFileSync(OUT_LOCAL, outBuf);
-fs.writeFileSync(OUT_ST, outBuf);
 
 console.log('✅ 已打包实验版 V3 角色卡：');
 console.log('   ·', OUT_LOCAL, outBuf.length, '字节');
-console.log('   ·', OUT_ST, outBuf.length, '字节');
 console.log('   · 绑定世界书:', WORLD_NAME, `(${card.data.character_book.entries.length} 条内嵌同步)`);
 console.log('   · 内置脚本:', nextScripts.map((s) => `${s.name}[${s.enabled ? '开' : '关'}]`).join(' / '));

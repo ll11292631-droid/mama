@@ -1,12 +1,12 @@
-// 构建器：从 v0.4 游戏本体 index_new.js 生成完全隔离的独立新手教程脚本 tutorial_v2.js
+// 构建器：从 v0.4a 游戏本体 index_new.js 生成完全隔离的独立新手教程脚本 tutorial_v2.js
 //   node src/jczl_v04/_build_tutorial_v2.mjs
 // 产物：src/jczl_v04/tutorial_v2.js
 import fs from 'node:fs';
 import path from 'node:path';
 
-const DIR = path.join('src', 'jczl_v04');
+const DIR = '.';
 const SRC = path.join(DIR, 'index_new.js');
-const CONTENT = path.join(DIR, '_tutorial_v2_content.js');
+const CONTENT = path.join('src', '_tutorial_v2_content.js');
 const OUT = path.join(DIR, 'tutorial_v2.js');
 
 let src = fs.readFileSync(SRC, 'utf8').replace(/\r\n/g, '\n');
@@ -40,12 +40,12 @@ rep(
 `// =========================================================================================
 // 集成战略 —— 酒馆助手脚本（宿主层 + 全屏画布 + 变量I/O + 状态机路由 + 开发者模式）`,
 `// =========================================================================================
-// 【战术导览 · 新手教程 v0.4】集成战略 —— 酒馆助手独立脚本（内存沙盒隔离运行）
+// 【战术导览 · 新手教程 v0.4a】集成战略 —— 酒馆助手独立脚本（内存沙盒隔离运行）
 //
-// 本文件由 src/jczl_v04/_build_tutorial_v2.mjs 从 v0.4 游戏本体自动生成：
+// 本文件由 src/jczl_v04/_build_tutorial_v2.mjs 从 v0.4a 游戏本体自动生成：
 //   · TUTORIAL_MODE = true：所有变量读写绑定至内存沙盒 localStat，不注册 MVU Schema，不触碰真实存档；
 //   · 不发送任何酒馆消息、不触发 AI 生成，演练日志仅存在于本地沙盒；
-//   · 固定两层 6 节点教学航线与确定性教学对手，完整展示 v0.4 五大分队、主战/协战、立绘检视卡、
+//   · 固定两层 6 节点教学航线与确定性教学对手，完整展示 v0.4a 五大分队、主战/协战、立绘检视卡、
 //     四区雷达构成表、所知纪元观测与时序拨动、三档破防及底部战术干涉栏。
 // =========================================================================================
 // 集成战略 —— 酒馆助手脚本（宿主层 + 全屏画布 + 变量I/O + 状态机路由 + 开发者模式）`,
@@ -55,13 +55,13 @@ rep(
 // ② 版本标记 + 教程全局变量声明
 rep(
   `  console.info('[集成战略] galgame 翻页版 v14 已就绪（Shift+G 可查看窗口自检）');`,
-  `  console.info('[战术导览] v0.4 独立沙盒教程已加载');`,
+  `  console.info('[战术导览] v0.4a 独立沙盒教程已加载');`,
   '② 版本标记 a'
 );
 
 rep(
   `  console.info('[集成战略] 窄屏改版 radar-html v16 已就绪（雷达=HTML 排版 · 输入竖条 · 时间线挑人）');`,
-  `  console.info('[战术导览] radar-html v16 + v0.4 战术检视层（沙盒模式）');
+  `  console.info('[战术导览] radar-html v16 + v0.4a 战术检视层（沙盒模式）');
 
   const TUTORIAL_MODE = true;
   let localStat = null;
@@ -264,12 +264,12 @@ rep(
   '⑫ 启动教程'
 );
 
-// ⑬ 追加教程层（位于 installV04Enhancements() 之后，确保继承全部 v0.4 增强特性）
+// ⑬ 追加教程层（位于 installV04Enhancements() 之后，确保继承全部 v0.4a 增强特性）
 const tail = src.lastIndexOf('\n});');
 if (tail < 0) throw new Error('找不到文件末尾的 });');
 const content = fs.readFileSync(CONTENT, 'utf8').replace(/\r\n/g, '\n');
 src = src.slice(0, tail) + '\n\n' + content + src.slice(tail);
-say('✓ ⑬ 追加 v0.4 战术导览层');
+say('✓ ⑬ 追加 v0.4a 战术导览层');
 
 fs.writeFileSync(OUT, src, 'utf8');
 say('');

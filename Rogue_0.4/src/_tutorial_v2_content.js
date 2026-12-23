@@ -70,12 +70,12 @@
     },
 
     squads() {
-      return '<h4>五大战术分队</h4>' + this._kv([
-        ['后勤分队', '起始资源补给，携《源石理财存折》'],
-        ['指挥分队', '作战离场回复生命，层间衰减减缓'],
-        ['集群分队', '协战席位 +1，节点变奏豁免所知增长'],
-        ['矛头分队', '生命锁为 2，全队战力提升，携《诸王的冠冕》'],
-        ['突击分队', '主战干员开局直接活化，携随机纪元奇物'],
+      return '<h4>五大主题分队</h4>' + this._kv([
+        ['物尽其用', '起始资源补给，携《源石理财存折》离场生息'],
+        ['心胜于物', '作战离场回复生命，层间三轴衰减减缓 5%'],
+        ['众念相谐', '协战席位 +1，节点变奏豁免所知增长'],
+        ['向死而生', '生命锁为 2，全队战力 +2，携《诸王的冠冕》'],
+        ['刹那铭刻', '主战干员开局直接活化，携随机纪元奇物'],
       ]);
     },
 
@@ -185,14 +185,14 @@
         + '<b>第 2 层</b>：闲暇娱乐 → 安全屋 → 险路恶敌',
       p: TutPanel.nodes() },
 
-    { jt: '编组阶段：五大战术分队', f: '.sq-card[data-k="后勤分队"]',
+    { jt: '编组阶段：五大主题分队', f: '.sq-card[data-k="物尽其用"]',
       act: function () { try { this.R.switchView('preparation'); } catch (e) {} },
-      tb: '进入探索整备后，首先择定<b>战术分队</b>。<br>'
-        + 'v0.4 现已完整开放五大分队：涵盖理财生息、战后续航、<b>额外协战席位</b>、低血高攻王权套与开局直接活化，各分队均配备专属机制或起始奇物。',
+      tb: '进入探索整备后，首先择定<b>主题分队</b>。<br>'
+        + 'v0.4 现已完整开放五大分队：<b>物尽其用 / 心胜于物 / 众念相谐 / 向死而生 / 刹那铭刻</b>，各具专属构筑流派与起始奇物。',
       p: TutPanel.squads() },
 
     { jt: '编组阶段：主战干员', f: '#prep-spec',
-      act: function () { State.pendingSquad = '后勤分队'; const b = this.$$('#sq-next'); if (b) b.click(); },
+      act: function () { State.pendingSquad = '物尽其用'; const b = this.$$('#sq-next'); if (b) b.click(); },
       tb: '第二步选定<b>主战干员</b>，其三轴数值将作为全队初始底盘。<br>'
         + '可通过「🎲 抽一名干员」随机征召，或从「🫙 标本库」调遣历次通关归档的活化干员。探索途中通过顶栏<b>「主战干员」</b>进入<b>出战编组台</b>统一调整主战与协战席位（「干员编队」专用于检视档案与晋升）。',
       p: '<h4>底盘与支援</h4>' + TutPanel._list([
@@ -203,9 +203,9 @@
 
     { jt: '整备完成与出发', f: '#prep-start',
       act: function () { const r = this.$$('#prep-random'); if (r) r.click(); this.delay(120, () => { const s = this.$$('#prep-start'); if (s) s.click(); }); },
-      tb: '沙盒已自动完成干员抽取并发起探索：后勤分队起始补给与奇物<b>《源石理财存折》</b>已同步入账。<br>'
+      tb: '沙盒已自动完成干员抽取并发起探索：「物尽其用」起始补给与奇物<b>《源石理财存折》</b>已同步入账。<br>'
         + '出发操作仅初始化航线与面板状态，进入首个地图节点时才会生成首段遭遇战报。',
-      p: '<h4>后勤分队起始配置</h4>' + TutPanel._kv([
+      p: '<h4>「物尽其用」起始配置</h4>' + TutPanel._kv([
         ['10', '核心生命'],
         ['2', '淫堕源石'],
         ['25', '精液'],
@@ -279,15 +279,18 @@
         + '若先在底部输入框填写自定义描述、再点击选项确认，系统会自动将你的自定义意图与所选选项合并为同一条指令提交。',
       p: TutPanel.send() },
 
-    { jt: '三档破防与底部干涉栏', f: '#tactical-bar',
+    { jt: '自由定向、推荐选项、强袭与隐藏三轴', f: '#tactical-bar',
       act: function () {
         try {
           this.R._tutMsg('ai', '系统演示', '（进入交锋决策阶段。）\n\n<action_options>\n1:【改写往昔履历】\n简介：过往轴 · 篡改历史\n2:【重构当下规程】\n简介：现实轴 · 修改现实\n3:【锚定宿命终局】\n简介：未来轴 · 指定未来\n4:【放弃常识干涉，正面交锋】\n简介：正面直战\n</action_options>', true);
           this.R._refreshTacticalBar();
         } catch (e) {}
       },
-      tb: '交锋期间，底部浮现<b>干涉倾向胶囊栏</b>，实时标出具备压制优势的<b>★优势</b>轴（常规破防：敌量化 ×0.5）与<b>★★崩坏</b>轴（超额崩坏：敌量化 ×0.25 且痴愚 -1）。<br>'
-        + '常规战力吃紧时，可点亮右侧<b>「⚡ 强袭注入 (10精液)」</b>，令本次选定轴临时 +20 并直接打出超额崩坏。',
+      tb: '交锋决策分为两种互斥路径：<br>'
+        + '· <b>输入框上方三轴胶囊（自由定向）</b>：当你打算在输入框<b>自己自由发言</b>时，点选对应轴附加给本次行动；<br>'
+        + '· <b>右侧行动选项</b>：不想自己编剧情时直接按推荐行动走。<b>两者互斥，点选其一会自动取消另一边</b>。<br>'
+        + '· <b>⚡ 强袭注入（10 精液）</b>为独立开关：开启后本次干涉轴临时 +20，击穿时可直升超额崩坏（敌量化减半且痴愚 -1；常规破防削弱 25%）。<br>'
+        + '· <b>隐藏三轴（图鉴盲选）</b>：正式对局中，从未解锁过图鉴的敌人会<b>隐藏三轴抗性</b>需盲猜弱点；解锁过「侵蚀」立绘后提示最弱轴，解锁「活化」立绘或归入标本库后才会显示完整三轴与雷达红蓝叠图。',
       p: TutPanel.battle() },
 
     { jt: '战败代价与生命损耗', f: '#radar-panel',
@@ -312,14 +315,18 @@
       tb: '战斗节点须在主目标收服入队后才会弹出<b>「战利品配发 · 奇物三选一」</b>面板（也可点选项栏里的<b>◆ 领取战利品奇物</b>随时补领），领取后系统直接入库并在下次发言或离开节点时自动同步告知 AI。<br>'
         + '离场瞬间同时结算分队续航与生息类奇物收益。',
       p: '<h4>离场自动结算</h4>' + TutPanel._list([
-        '指挥分队：作战离场核心生命 +1',
+        '心胜于物：作战离场核心生命 +1',
         '《源石理财存折》：离场按比例结息精液',
         '《卡西米尔赞助商贴纸》等：按破防档位发放分红',
       ]) },
 
     { jt: '不期而遇与主动交战', f: '#option-rail',
       act: function () {
-        try { this.R._leaveNode(); } catch (e) {}
+        try {
+          writeVars(this.win, (d) => { if (d['$切片']) d['$切片'].$已领奇物 = true; });
+          const rw = this.$id('v04-reward-ov'); if (rw) rw.remove();
+          this.R._leaveNode();
+        } catch (e) {}
         this.delay(220, () => {
           try { this.R._enterNode('不期而遇', 1, 0); } catch (e) {}
           this.delay(240, () => {
@@ -381,6 +388,7 @@
                 d['干员编队'][nm] = this._sampleOp(nm, true);
                 if (!d['行动']) d['行动'] = { 额外探索: false, 原定目标: '' };
                 d['行动'].原定目标 = nm;
+                if (d['$切片']) d['$切片'].$已领奇物 = true;
               });
               this.R.refreshStats();
               this.R._recomputeLongPool();
@@ -418,14 +426,14 @@
       this.win = win; this.R = Router; this.cleared = false;
       localStat = JSON.parse(JSON.stringify(CORE_VARS));
       localStat.玩家资源 = { 核心生命: 10, 淫堕源石: 0, 精液: 0, 所知: 0, 已晋升干员: [] };
-      localStat.$难度 = { 档位: 0, 分队: '后勤分队' };
+      localStat.$难度 = { 档位: 0, 分队: '物尽其用' };
       localStat.$衰减档 = 0.8;
       if (localStat._全局资产) localStat._全局资产.首次通关标记 = false;
       localStat.标本库 = { '2101': { '铃兰2101': this._sampleOp('铃兰', true) }, '2102': { '阿米娅2102': this._sampleOp('阿米娅', false) } };
       tutorialLog = [];
       tutorialMsgSeq = 0;
       State.pendingDifficulty = 0;
-      State.pendingSquad = '后勤分队';
+      State.pendingSquad = '物尽其用';
       this._mount();
       try { Router.switchView('out_of_game'); } catch (e) {}
       this.go(0);
@@ -521,6 +529,13 @@
       const st = this.steps()[i];
       if (!st) { this._end(); return; }
       this.i = i;
+      // 推进步骤前自动清理上一步遗留的战利品/编组/检视浮窗，绝不挡住后续导览
+      try {
+        ['v04-reward-ov', 'v04-deploy-ov', 'ps-inspect-pop', 'radar-bd-pop'].forEach((id) => {
+          const el = this.$id(id);
+          if (el) el.remove();
+        });
+      } catch (e) {}
       try { if (st.act) st.act.call(this); } catch (e) { console.warn('[战术导览] 步骤执行异常', i, e && e.message); }
       this.say(st.jt, st.tb, st.f, st.p);
       this.delay(160, () => { if (this.i === i && st.f) this.focus(st.f); });

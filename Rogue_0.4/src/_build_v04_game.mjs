@@ -69,7 +69,14 @@ repOnce(
   '② Schema $切片与$密文板扩充（零新增 z.any()）'
 );
 
-// 3. 五大分队全员激活
+// 3. 五大主题分队全员激活（弃用原作职业占位名，改用贴合题材的哲学/主题四字分队名）
+repOnce(
+  `  const OPT_FORMAT_HINT = '正文末尾另起一行写「【选项】」，其下每个选项一行（\`1: 标题\`，需要说明时再跟一行「简介：……」），'
+    + '不要再把选项包进尖括号标签。';`,
+  `  const OPT_FORMAT_HINT = '';`,
+  '③0 清除战报末尾易误导模型把选项写到 </game> 外的尖括号提示'
+);
+
 repOnce(
   `  const SQUADS = [
     {
@@ -88,32 +95,53 @@ repOnce(
   ];`,
   `  const SQUADS = [
     {
-      key: '后勤分队', 名: '后勤分队', enabled: true, 图标: 'triangle',
+      key: '物尽其用', 名: '物尽其用', enabled: true, 图标: 'triangle',
       标语: '资信复利', 描述: '初始源石 +2，精液 +25，携奇物「源石理财存折」',
       done: true,
     },
     {
-      key: '指挥分队', 名: '指挥分队', enabled: true, 图标: 'diamond',
-      标语: '稳固战线', 描述: '每离开一个作战节点核心生命 +1；层间三轴衰减减缓 5%',
+      key: '心胜于物', 名: '心胜于物', enabled: true, 图标: 'diamond',
+      标语: '意志续航', 描述: '每离开一个作战节点核心生命 +1；层间三轴衰减减缓 5%',
       done: true,
     },
     {
-      key: '集群分队', 名: '集群分队', enabled: true, 图标: 'walls',
-      标语: '多席协战', 描述: '协战干员槽位 +1，初始精液 +10；节点变奏免除「所知」增长',
+      key: '众念相谐', 名: '众念相谐', enabled: true, 图标: 'walls',
+      标语: '多席同调', 描述: '协战干员槽位 +1，初始精液 +10；节点变奏免除「所知」增长',
       done: true,
     },
     {
-      key: '矛头分队', 名: '矛头分队', enabled: true, 图标: 'crosshair',
+      key: '向死而生', 名: '向死而生', enabled: true, 图标: 'crosshair',
       标语: '濒危王权', 描述: '开局核心生命锁为 2，全队去量化 +2，携奇物「诸王的冠冕」',
       done: true,
     },
     {
-      key: '突击战术分队', 名: '突击战术分队', enabled: true, 图标: 'shards',
-      标语: '精锐先遣', 描述: '开局主战干员直接升为「活化」态，随机携 1 件纪元奇物',
+      key: '刹那铭刻', 名: '刹那铭刻', enabled: true, 图标: 'shards',
+      标语: '瞬时活化', 描述: '开局主战干员直接升为「活化」态，随机携 1 件纪元奇物',
       done: true,
     },
   ];`,
-  '③ SQUADS 五大分队全员启用'
+  '③ SQUADS 五大主题分队全员启用'
+);
+
+repOnce(
+  `        if (String(((v['$难度'] || {}).分队) || '') !== '指挥分队') return 0;`,
+  `        if (normalizeSquadName((v['$难度'] || {}).分队 || '') !== '心胜于物') return 0;`,
+  '③a _commandSquadLeaveBonus 适配「心胜于物」并兼容旧名'
+);
+
+repOnce(
+  `          $难度: z.object({ 档位: z.coerce.number().catch(1).prefault(1), 分队: z.string().catch('后勤分队').prefault('后勤分队') }).catch({}).prefault(() => ({})),`,
+  `          $难度: z.object({ 档位: z.coerce.number().catch(1).prefault(1), 分队: z.string().catch('物尽其用').prefault('物尽其用') }).catch({}).prefault(() => ({})),`,
+  '③a2 Schema 默认分队改为「物尽其用」'
+);
+
+repOnce(
+  `      const saved = (v['$难度'] || {}).分队 || '后勤分队';
+      let pick = State.pendingSquad || (SQUADS.some((s) => s.key === saved && s.enabled) ? saved : '后勤分队');`,
+  `      const saved = normalizeSquadName((v['$难度'] || {}).分队 || '物尽其用');
+      const pend = State.pendingSquad ? normalizeSquadName(State.pendingSquad) : '';
+      let pick = (pend && SQUADS.some((s) => s.key === pend && s.enabled)) ? pend : (SQUADS.some((s) => s.key === saved && s.enabled) ? saved : '物尽其用');`,
+  '③a3 选牌界面默认分队归一化兼容旧名'
 );
 
 // 3.5 无图 12 位角色官方全身立绘占位：沿用 OFFICIAL_BODY_SCALE(1.4x) 下半身出屏比例，同时按 0a/0b/0c 三种图独立记图鉴

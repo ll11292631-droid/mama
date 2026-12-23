@@ -53,7 +53,7 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   };
   vm.createContext(ctx);
   vm.runInContext(
-    coreSrc + '\nthis.__API__ = { OPERATOR_TRAITS, RELIC_DB, CIPHER_DB, MEDAL_DB, CP_PAIRS, CUSTOM_RELIC_DB, CUSTOM_OPERATOR_TRAITS, V04_OPERATOR_AXES_OVERRIDE, V04_OFFICIAL_FALLBACK_SET, getOperatorTraits, hasTrait, getEnemyIntelLevel, maxAssistSlots, maxCipherSlots, getActiveAssists, resolveTimeShift, eraRiskLabel, findActiveCpPairs, computeV04PoolAndBattle, rollRelicOffers, buildTacticalProposals, buildReadableBattleReport };',
+    coreSrc + '\nthis.__API__ = { OPERATOR_TRAITS, RELIC_DB, CIPHER_DB, MEDAL_DB, CP_PAIRS, CUSTOM_RELIC_DB, CUSTOM_OPERATOR_TRAITS, V04_OPERATOR_AXES_OVERRIDE, V04_OFFICIAL_FALLBACK_SET, normalizeSquadName, getOperatorTraits, hasTrait, getEnemyIntelLevel, maxAssistSlots, maxCipherSlots, getActiveAssists, resolveTimeShift, eraRiskLabel, findActiveCpPairs, computeV04PoolAndBattle, rollRelicOffers, buildTacticalProposals, buildReadableBattleReport };',
     ctx
   );
   const api = ctx.__API__;
@@ -88,6 +88,13 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   assert.ok(avgF >= 48 && avgF <= 60 && avgP >= 48 && avgP <= 60 && avgR >= 48 && avgR <= 60,
     `全池三轴均值应均衡落在 [48,60]，实得 未=${avgF.toFixed(1)} 过=${avgP.toFixed(1)} 现=${avgR.toFixed(1)}`);
   assert.equal(api.V04_OFFICIAL_FALLBACK_SET.size, 12, '无图角色官方全身图占位集合应为 12 位');
+  // 校验新主题分队名归一化（兼容旧名）
+  assert.equal(api.normalizeSquadName('后勤分队'), '物尽其用');
+  assert.equal(api.normalizeSquadName('指挥分队'), '心胜于物');
+  assert.equal(api.normalizeSquadName('集群分队'), '众念相谐');
+  assert.equal(api.normalizeSquadName('矛头分队'), '向死而生');
+  assert.equal(api.normalizeSquadName('突击战术分队'), '刹那铭刻');
+  assert.equal(api.normalizeSquadName('心胜于物'), '心胜于物');
 
   // 1a0b. 渐进图鉴盲选（0=全盲 / 1=侵蚀弱点 / 2=活化直通全显，不依赖是否先解锁侵蚀）
   ctx.dexRead = () => ({
@@ -111,7 +118,7 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
     收藏品: { '闭环人体工学指南': { 描述: 'x', 类型: '三维固定' } },
     玩家资源: { 核心生命: 8, 淫堕源石: 2, 精液: 25, 所知: 2 },
     _探索进程: { $当前层数: 2, $基底干员: '阿米娅' },
-    $难度: { 档位: 1, 分队: '后勤分队' },
+    $难度: { 档位: 1, 分队: '物尽其用' },
     $衰减档: 0.82,
     $切片: { $active: true, $nodeData: { type: '作战' }, $当前时间点: 1098, $当前敌方: '陈', $上一节点年份: 1102, $本场密文: ['密文·闭环人体工学'] },
   };
@@ -198,7 +205,7 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   assert.equal(rWithOd.battle.eq, 4, '超额崩坏敌量化应减半 (8->4)');
 
   const d5Test = JSON.parse(JSON.stringify(odTest));
-  d5Test.$难度 = { 档位: 5, 分队: '后勤分队' };
+  d5Test.$难度 = { 档位: 5, 分队: '物尽其用' };
   const rD5Od = api.computeV04PoolAndBattle(d5Test, { chosenAxis: '现实', overdrive: true });
   assert.equal(rD5Od.battle.breakTier, 1, '难度 5 下仅靠强袭单轴突破时应只触发常规破防(tier=1, -25%)而非直接超额');
   assert.equal(rD5Od.battle.eq, 6, '常规破防敌量化应 ×0.75 (8->6)');
@@ -235,6 +242,9 @@ for (const f of ['index_new.js', 'jczl_workshop.js', 'tutorial_v2.js']) {
     assert.ok(!code.includes('$池构成: z.any()'), '不应再将 $池构成 注册为 z.any() 导致 MVU expected object schema 报错');
     assert.ok(!/\$本场密文:\s*z\.any\(/.test(code) && !/\$生效场效:\s*z\.any\(/.test(code) && !/\$候选奇物:\s*z\.any\(/.test(code), '新增字符串数组字段不得使用 z.any()');
     assert.ok(!/特质:\s*z\.any\(/.test(code) && !/持有:\s*z\.any\(/.test(code), '特质与密文持有字段不得使用 z.any()');
+    assert.ok(code.includes('Avg_avg_npc_1800_1-1%241.png'), '安多恩立绘应使用新 URL Avg_avg_npc_1800_1-1%241.png');
+    assert.ok(code.includes('marker_outer'), '应包含 </game> 壳外选项补捞容错通道');
+    assert.ok(!code.includes('不要再把选项包进尖括号标签'), '不应在战报里残留易误导模型把选项写到 </game> 外的尖括号提示');
   }
   ok(`${f} (${code.length} 字节) 安全校验通过`);
 }

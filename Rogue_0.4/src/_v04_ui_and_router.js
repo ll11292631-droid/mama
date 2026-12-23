@@ -386,6 +386,14 @@
     @keyframes v04Clutch { 0%,100% { box-shadow: 0 0 6px rgba(255,156,84,.25); } 50% { box-shadow: 0 0 14px rgba(255,180,84,.62); } }
     .tb-pill.overdrive.active { background: rgba(225,68,68,.36); border-color: #ff7a7a; color: #ffe8a3;
       box-shadow: 0 0 12px rgba(255,90,90,.4); animation: none; }
+    /* 手机/窄屏触控优化：取消对鼠标悬停的依赖，保证触控热区舒适 */
+    @media (max-width: 760px) {
+      #tactical-bar { padding: 6px 10px; gap: 6px; }
+      .tb-pill { padding: 5px 10px; font-size: 11.5px; min-height: 28px; }
+      .tb-pill.overdrive { margin-left: 0; }
+      #v04-deploy-ov, #v04-reward-ov { padding: 8px; }
+      .dp-btn, .nc-shift-btn, .nc-cipher-pill { min-height: 32px; padding: 6px 8px; }
+    }
 
     /* ── 8. 地图确认栏「所知」纪元观测、奇物共鸣与时序拨动 ── */
     .nc-era-box { background: rgba(12,17,27,.82); border: 1px solid rgba(140,175,230,.28);
@@ -510,8 +518,50 @@
     const origRefreshStats = Router.refreshStats ? Router.refreshStats.bind(Router) : null;
     const origEnsureLeaveCard = Router._ensureLeaveCard ? Router._ensureLeaveCard.bind(Router) : null;
     const origUpdateNodeLeaveGate = Router._updateNodeLeaveGate ? Router._updateNodeLeaveGate.bind(Router) : null;
+    const origExtractBodyAndOptions = Router._extractBodyAndOptions ? Router._extractBodyAndOptions.bind(Router) : null;
 
     Object.assign(Router, {
+      /** 容错覆写：若 AI 把「【选项】」或编号选项写到 </game> / </content> 外面（变量更新指令之前），自动向壳外补捞 */
+      _extractBodyAndOptions(raw) {
+        const res = origExtractBodyAndOptions ? origExtractBodyAndOptions(raw) : { body: '', items: [], channel: '' };
+        try {
+          if (res && (!res.items || !res.items.length)) {
+            const noThink = this._stripThinkingBlocks(String(raw == null ? '' : raw)).text;
+            const cutA = this._cutLegacyOptions(noThink);
+            const src = String(cutA.text || '');
+            // 寻找最后一个 </game> 或 </content> 的闭合位置
+            const closeRe = /<\/(?:game|content)\s*>/gi;
+            let lastEnd = -1;
+            let cm;
+            while ((cm = closeRe.exec(src)) !== null) {
+              lastEnd = cm.index + cm[0].length;
+            }
+            if (lastEnd >= 0 && lastEnd < src.length) {
+              let tail = src.slice(lastEnd);
+              // 截断变量更新、摘要与旁白区块，只保留壳外到变量更新之前的纯净区域
+              let cutIdx = tail.length;
+              ['<updatevariable', '<jsonpatch', '<summary', '<comment', '<background', '```json', '```yaml'].forEach((needle) => {
+                const idxs = this._findAllCI(tail, needle);
+                if (idxs.length && idxs[0] < cutIdx) cutIdx = idxs[0];
+              });
+              tail = tail.slice(0, cutIdx).trim();
+              if (tail) {
+                const cutB = this._cutMarkerOptions(tail);
+                if (cutB.block != null) {
+                  const its = this._parseOptionLines(cutB.block, true);
+                  if (its.length) return { body: res.body, items: its, channel: 'marker_outer' };
+                }
+                const cutC = this._cutNumberedTail(tail);
+                if (cutC.block != null) {
+                  const its = this._parseOptionLines(cutC.block, false);
+                  if (its.length) return { body: res.body, items: its, channel: 'numbered_outer' };
+                }
+              }
+            }
+          }
+        } catch (e) {}
+        return res;
+      },
       _v04ChosenAxis: '',
       _v04Overdrive: false,
       _v04InspectTimer: null,
@@ -767,7 +817,6 @@
             const b = doc.createElement('button');
             b.className = 'opt-card v04-reward-btn';
             b.setAttribute('data-reward-card', '1');
-            b.title = '选择 1 件战利品收藏品';
             b.innerHTML = '◆ 领取战利品奇物（3选1）';
             b.onclick = (e) => { e.stopPropagation(); this._openRelicRewardModal(false); };
             const leaveBtn = rail.querySelector('[data-leave-card]');
@@ -862,9 +911,7 @@
           const locked = replay || combatLocked;
           btn.disabled = locked;
           btn.classList.toggle('gate-locked', locked);
-          btn.title = replay
-            ? '重玩模式：出战编组已锁定'
-            : (combatLocked ? '作战中已锁定：主目标收服前不可调整主战/协战编组' : '打开出战编组台（统一配置主战与协战干员）');
+          btn.removeAttribute('title');
         } catch (e) {}
       },
 
@@ -1536,7 +1583,7 @@
         }
         const cur = doc.getElementById('radar-panel');
         if (cur) {
-          cur.title = '点击或悬停查看三轴与战力构成明细';
+          cur.removeAttribute('title');
           cur.onmouseenter = () => {
             try {
               if (this.win.matchMedia && this.win.matchMedia('(hover: hover)').matches) this._showRadarBreakdown(false);
@@ -1601,7 +1648,7 @@
               cls += ' win';
               badgeHtml = ' <i>✦弱点</i>';
             }
-            return '<button type="button" class="' + cls + '" data-ax="' + k + '" title="自由定向：' + k + '轴">'
+            return '<button type="button" class="' + cls + '" data-ax="' + k + '">'
               + k + badgeHtml + '</button>';
           }).join('');
 
@@ -1619,8 +1666,7 @@
           const odLabel = odOn
             ? '⚡ 强袭就绪 (-10精液)'
             : (canClutch ? '⚡ 强袭可逆转 (10精液)' : '⚡ 强袭注入 (10精液)');
-          const odBtn = '<button type="button" class="tb-pill overdrive' + (odOn ? ' active' : (canClutch ? ' can-clutch' : '')) + '" id="tb-od"'
-            + ' title="消耗 10 精液：本次干涉轴 +20">'
+          const odBtn = '<button type="button" class="tb-pill overdrive' + (odOn ? ' active' : (canClutch ? ' can-clutch' : '')) + '" id="tb-od">'
             + odLabel + '</button>';
 
           const capTxt = this._v04ChosenAxis ? ('自由定向:' + this._v04ChosenAxis) : '自由定向';
@@ -1808,24 +1854,25 @@
         } catch (e) { return false; }
       },
 
-      /** 五大分队开局经济与初始奇物/活化落盘 */
+      /** 五大主题分队开局经济与初始奇物/活化落盘 */
       _runDelta(lv, squad) {
+        const sq = normalizeSquadName(squad);
         const ctx = diffCtx(lv);
         const d = { 核心生命: 0, 淫堕源石: 0, 精液: 0 };
         const notes = [];
         if (lv >= 1) { d.核心生命 -= 4; notes.push('难度' + lv + '：核心生命 -4'); }
-        if (squad === '后勤分队') {
+        if (sq === '物尽其用') {
           d.淫堕源石 += 2; d.精液 += 25;
-          notes.push('后勤分队：源石 +2、精液 +25、携《源石理财存折》');
-        } else if (squad === '矛头分队') {
-          notes.push('矛头分队：核心生命锁至 2、战力 +2、携《诸王的冠冕》');
-        } else if (squad === '集群分队') {
+          notes.push('物尽其用：源石 +2、精液 +25、携《源石理财存折》');
+        } else if (sq === '向死而生') {
+          notes.push('向死而生：核心生命锁至 2、战力 +2、携《诸王的冠冕》');
+        } else if (sq === '众念相谐') {
           d.精液 += 10;
-          notes.push('集群分队：协战槽 +1、变奏免增所知');
-        } else if (squad === '突击战术分队') {
-          notes.push('突击战术分队：主战干员直接活化，随机携 1 件纪元奇物');
-        } else if (squad === '指挥分队') {
-          notes.push('指挥分队：战后核心生命 +1，层间衰减减缓 5%');
+          notes.push('众念相谐：协战槽 +1、变奏免增所知');
+        } else if (sq === '刹那铭刻') {
+          notes.push('刹那铭刻：主战干员直接活化，随机携 1 件纪元奇物');
+        } else if (sq === '心胜于物') {
+          notes.push('心胜于物：战后核心生命 +1，层间衰减减缓 5%');
         }
         return { delta: d, notes, ctx };
       },
@@ -1833,7 +1880,7 @@
       _applyRunDifficulty() {
         if (State.busyPhase === 'generating') return;
         const lv = Number.isFinite(State.pendingDifficulty) ? State.pendingDifficulty : this._effDiff();
-        const squad = State.pendingSquad || '后勤分队';
+        const squad = normalizeSquadName(State.pendingSquad || '物尽其用');
         const shortRun = (State.pendingShortRun != null) ? !!State.pendingShortRun : this._shortRunOn();
         const { delta, notes, ctx } = this._runDelta(lv, squad);
         this._v04NodePreviews = {};
@@ -1867,12 +1914,12 @@
             ld[rName] = 1;
           };
 
-          if (squad === '后勤分队') {
+          if (squad === '物尽其用') {
             grantRelic('源石理财存折');
-          } else if (squad === '矛头分队') {
+          } else if (squad === '向死而生') {
             res.核心生命 = 2;
             grantRelic('诸王的冠冕');
-          } else if (squad === '突击战术分队') {
+          } else if (squad === '刹那铭刻') {
             const eraRelics = ['切尔诺伯格旧校徽', '巴别塔残损棋子', '特里蒙弧光观测镜', '反击阵线配给券'];
             grantRelic(eraRelics[Math.floor(Math.random() * eraRelics.length)]);
             const baseK = String((d['_探索进程'] || {}).$基底干员 || '');
@@ -2255,11 +2302,11 @@
 
         let assistBar = '';
         if (combat) {
-          assistBar = '<div class="nc-assists" id="nc-assists" title="点击打开出战编组台配置主战与协战">'
+          assistBar = '<div class="nc-assists" id="nc-assists">'
             + '<span>协战 (' + assists.length + '/' + cap + ')</span>'
             + (assists.length
-              ? assists.map((k) => '<img src="' + this._esc(opAva(k)) + '" title="' + this._esc(k) + '" alt="">').join('')
-              : '<span style="color:#6f829e">未挂载 · 点此前往编组台</span>')
+              ? assists.map((k) => '<img src="' + this._esc(opAva(k)) + '" alt="' + this._esc(k) + '">').join('')
+              : '<span style="color:#6f829e">未挂载 · 点此编组</span>')
             + '</div>';
         }
 
@@ -2714,7 +2761,7 @@
           : '';
         const tail = (hiddenEv && !allCarried)
           ? this._hiddenReportSuffix(hiddenEv)
-          : ('\n据此展开本段剧情；' + OPT_FORMAT_HINT);
+          : '\n据此展开本段剧情。';
 
         let noviceTxt = '';
         if (State.firstNodePending && !specCount(vv)) {
@@ -2796,7 +2843,7 @@
         if (!fin) {
           const bonusNotes = [];
           if (this._commandSquadLeaveBonus(typeLabel) > 0) {
-            bonusNotes.push('指挥分队：核心生命 +1');
+            bonusNotes.push('心胜于物：核心生命 +1');
           }
           const cdsNow = (readVars(this.win)['收藏品']) || {};
           const isCombatLeave = COMBAT_NODE_TYPES.indexOf(String(typeLabel)) >= 0;
@@ -3086,7 +3133,7 @@
       },
     });
 
-    // 集群分队变奏免所知补偿：包裹 _auditNodeVariant
+    // 众念相谐（兼容旧名 集群分队）变奏免所知补偿：包裹 _auditNodeVariant
     const origAuditVariant = Router._auditNodeVariant.bind(Router);
     Router._auditNodeVariant = function () {
       const vPre = readVars(this.win);
@@ -3096,14 +3143,14 @@
       try {
         const vPost = readVars(this.win);
         const nowExhausted = !!((vPost['$切片'] || {}).$变奏用尽);
-        const squad = String((vPost['$难度'] || {}).分队 || '');
-        if (!wasExhausted && nowExhausted && squad === '集群分队') {
+        const squad = normalizeSquadName((vPost['$难度'] || {}).分队 || '');
+        if (!wasExhausted && nowExhausted && squad === '众念相谐') {
           const knPost = Number((vPost['玩家资源'] || {}).所知) || 0;
           if (knPost > knPre) {
             writeVars(this.win, (d) => {
               if (d['玩家资源']) d['玩家资源'].所知 = knPre;
             });
-            this._toast('集群分队：本次变奏已豁免「所知」增长');
+            this._toast('众念相谐：本次变奏已豁免「所知」增长');
           }
         }
       } catch (e) {}

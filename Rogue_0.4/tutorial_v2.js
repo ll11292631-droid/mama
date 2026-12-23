@@ -2294,9 +2294,10 @@ Schema = (() => {
     if (!e) { usedBucket = '0'; e = _pickPortraitBucket(slot, '0'); }
     if (!e) return miss;
     const usedSuffix = e[suffix] ? suffix : (e['a'] ? 'a' : '');
+    const isFallbackOff = (typeof V04_OFFICIAL_FALLBACK_SET !== 'undefined' && V04_OFFICIAL_FALLBACK_SET.has(base));
     return {
       url: usedSuffix ? e[usedSuffix] : '', base: base, bucket: usedBucket, suffix: usedSuffix,
-      official: false, size: _portraitSizeOf(base),
+      official: isFallbackOff, allowDex: isFallbackOff, size: _portraitSizeOf(base),
     };
   }
 
@@ -2317,7 +2318,7 @@ Schema = (() => {
    *  ⚠ 官方全身立绘**不记图鉴**（作者拍板：官方立绘不做收集系统）—— 它不在九格体系里。 */
   function _portraitShow(nameKey, vars, win) {
     const r = _portraitResolve(nameKey, vars);
-    if (r.url && r.base && r.suffix && !r.official) { try { Dex.mark(win, r.base, r.bucket, r.suffix); } catch (e) {} }
+    if (r.url && r.base && r.suffix && (!r.official || r.allowDex)) { try { Dex.mark(win, r.base, r.bucket, r.suffix); } catch (e) {} }
     return r;
   }
 
@@ -3560,28 +3561,27 @@ Schema = (() => {
 //     - 第三区（节点最终三轴）：Final = clamp((Long + Δyear + Δnode) * M_final, 0, 999)，其中 M_final 合并软封顶 ≤ 1.65。
 //     - 第四区（三档破防）：
 //       · 未击穿：敌方保持 100% 量化 + 痴愚；
-//       · 常规破防（优势轴达标，0 ≤ 主轴超额 < 30）：敌方量化 × 0.5；
-//       · 超额崩坏（优势轴达标，且主轴超额 ≥ 30 或 三轴全破 或 开启强袭注入）：敌方量化 × 0.25，痴愚 -1。
+//       · 常规破防（优势轴达标，0 ≤ 主轴超额 < 30）：敌方量化 × 0.75（削弱 25%）；
+//       · 超额崩坏（优势轴达标，且主轴超额 ≥ 30 或 三轴全破 或 开启强袭注入且满足难度轴数）：敌方量化 × 0.50（削弱 50%），痴愚 -1。
 // =========================================================================================
 
   const CUSTOM_RELIC_DB = {};
   const CUSTOM_OPERATOR_TRAITS = {};
 
-  // 内置干员原设特质表（考据自干员种族、生理特征、阵营与角色特色；100% 覆盖内置池全员，
-  // 供奇物/密文联动、模糊观测标签展示、立绘检视卡与后续扩展靶向收藏品使用）
+  // 内置干员原设特质表（考据自干员种族、生理特征、阵营与角色特色；100% 覆盖内置池全员；
+  // ⚠ [长尾] 严格仅授予蛇尾/龙尾/德拉克/瓦伊凡/岁相/曼提柯/恶魔尾/笞心魔等实心皮质或鳞质长尾，不含毛尾、羽尾及无尾血魔）
   const OPERATOR_TRAITS = {
-    // 长尾组（斐迪亚/瓦伊凡/沃尔珀/菲林/萨卡兹魔尾/曼提柯/岁相龙尾/德拉克/鲁珀等实装长尾特征）
+    // 实心光滑/皮质/鳞质长尾组（25 名）
     '森蚺': ['长尾', '斐迪亚', '机械狂', '萨尔贡'],
+    '嘉辛塔': ['长尾', '斐迪亚', '萨尔贡'],
+    '莎草': ['长尾', '斐迪亚', '萨尔贡', '医师'],
     '风笛': ['长尾', '瓦伊凡', '近卫院', '维多利亚'],
+    '雷蛇': ['长尾', '瓦伊凡', '黑钢', '雷电'],
     '苇草': ['长尾', '德拉克', '深池', '维多利亚'],
     '焰影苇草': ['长尾', '德拉克', '医者', '深池'],
-    '雷蛇': ['长尾', '瓦伊凡', '黑钢', '雷电'],
-    '芙兰卡': ['长尾', '沃尔珀', '黑钢', '剑士'],
-    '狮蝎': ['长尾', '曼提柯', '隐匿', '萨尔贡'],
-    'W': ['长尾', '萨卡兹', '爆破', '巴别塔'],
-    '维神': ['长尾', '萨卡兹', '爆破', '祖宗'],
-    '铃兰': ['长尾', '沃尔珀', '九尾', '罗德岛'],
-    '忍冬': ['长尾', '沃尔珀', '叙拉古', '东国', '人妻'],
+    '陈': ['长尾', '龙族', '岁家', '龙门', '近卫局'],
+    '塔露拉': ['长尾', '德拉克', '整合', '炎刃'],
+    '死芒': ['长尾', '德拉克', '深池', '维多利亚'],
     '年': ['长尾', '岁家', '锻造', '电影狂'],
     '夕': ['长尾', '岁家', '画境', '宅居'],
     '令': ['长尾', '岁家', '诗酒', '大炎'],
@@ -3589,42 +3589,51 @@ Schema = (() => {
     '颉': ['长尾', '岁家', '史官', '大炎'],
     '余': ['长尾', '岁家', '庖厨', '大炎'],
     '均': ['长尾', '岁家', '巨兽', '大炎'],
-    '拉普兰德': ['长尾', '鲁珀', '叙拉古', '狂犬'],
-    '德克萨斯': ['长尾', '鲁珀', '叙拉古', '企鹅物流'],
-    '诗怀雅': ['长尾', '菲林', '岁家', '龙门', '千金'],
-    '林雨霞': ['长尾', '林氏', '岁家', '龙门'],
-    '陈': ['长尾', '龙族', '岁家', '龙门', '近卫局'],
-    '塔露拉': ['长尾', '德拉克', '整合', '炎刃'],
-    '死芒': ['长尾', '德拉克', '深池', '维多利亚'],
-    '嘉辛塔': ['长尾', '斐迪亚', '萨尔贡'],
-    '刺玫': ['长尾', '菲林', '维多利亚', '医师'],
-    '砾': ['长尾', '扎拉克', '骑士', '卡西米尔'],
-    '蔓德拉': ['长尾', '菲林', '深池', '石像'],
-    '琴柳': ['长尾', '黎博利', '仪仗', '维多利亚'],
-    '空弦': ['长尾', '黎博利', '骑士', '兰登修道院'],
-    '豆苗': ['长尾', '瑞柏巴', '哥伦比亚', '饲兽'],
-    '巫恋': ['长尾', '沃尔珀', '咒偶', '维多利亚'],
+    '狮蝎': ['长尾', '曼提柯', '隐匿', '萨尔贡'],
+    'W': ['长尾', '萨卡兹', '爆破', '巴别塔'],
+    '维神': ['长尾', '萨卡兹', '爆破', '祖宗'],
     '伊内丝': ['长尾', '萨卡兹', '影哨', '卡兹戴尔'],
     '阿斯卡纶': ['长尾', '萨卡兹', '巴别塔', '暗杀'],
-    '妮芙': ['长尾', '萨卡兹', '心智', '卡兹戴尔'],
-    '华法琳': ['长尾', '萨卡兹', '科研', '血魔'],
+    '妮芙': ['长尾', '萨卡兹', '笞心魔', '卡兹戴尔'],
     '厄尔苏拉': ['长尾', '萨卡兹', '卡兹戴尔'],
-    '菈玛莲': ['长尾', '萨卡兹', '巴别塔', '女妖'],
-    '卡莱莎': ['长尾', '萨卡兹', '魔王', '卡兹戴尔'],
-    '夜魔': ['长尾', '菲林', '双人格', '维多利亚'],
-    '杰西卡': ['长尾', '菲林', '黑钢', '富婆'],
-    '天火': ['长尾', '菲林', '学者', '王者之杖'],
-    '煌': ['长尾', '菲林', '精英干员', '热忱'],
-    '迷迭香': ['长尾', '菲林', '精英干员', '念力'],
-    '澄闪': ['长尾', '菲林', '静电', '理发师'],
-    '傀影': ['长尾', '菲林', '剧团', '歌者'],
-    '银灰': ['长尾', '菲林', '谢拉格', '霸总'],
-    '初雪': ['长尾', '菲林', '谢拉格', '圣女'],
-    '玫兰莎': ['长尾', '菲林', '剑圣', '维多利亚'],
-    '莎草': ['长尾', '斐迪亚', '萨尔贡', '医师'],
-    '鸿雪': ['长尾', '鲁珀', '乌萨斯', '作家'],
-    '安洁莉娜': ['长尾', '沃尔珀', '叙拉古', '信使', '重力'],
-    '黑': ['长尾', '菲林', '汐斯塔', '保镖'],
+    '莫斯提马': ['萨科塔', '堕天', '长尾', '时间'],
+
+    // 菲林 / 沃尔珀 / 鲁珀 / 扎拉克 / 瑞柏巴等（毛尾，不标[长尾]）
+    '芙兰卡': ['沃尔珀', '黑钢', '剑士'],
+    '铃兰': ['沃尔珀', '九尾', '罗德岛'],
+    '忍冬': ['沃尔珀', '叙拉古', '东国', '人妻'],
+    '巫恋': ['沃尔珀', '咒偶', '维多利亚'],
+    '安洁莉娜': ['沃尔珀', '叙拉古', '信使', '重力'],
+    '亚叶': ['科研', '沃尔珀', '医师'],
+    '洁尔佩塔': ['沃尔珀', '终末地', '信使'],
+    '拉普兰德': ['鲁珀', '叙拉古', '狂犬'],
+    '德克萨斯': ['鲁珀', '叙拉古', '企鹅物流'],
+    '斥罪': ['鲁珀', '法官', '叙拉古'],
+    '鸿雪': ['鲁珀', '乌萨斯', '作家'],
+    '诗怀雅': ['菲林', '岁家', '龙门', '千金'],
+    '林雨霞': ['扎拉克', '林氏', '岁家', '龙门'],
+    '刺玫': ['菲林', '维多利亚', '医师'],
+    '砾': ['扎拉克', '骑士', '卡西米尔'],
+    '蔓德拉': ['菲林', '深池', '石像'],
+    '琴柳': ['黎博利', '仪仗', '维多利亚'],
+    '空弦': ['黎博利', '骑士', '兰登修道院'],
+    '豆苗': ['瑞柏巴', '哥伦比亚', '饲兽'],
+    '夜魔': ['菲林', '双人格', '维多利亚'],
+    '杰西卡': ['菲林', '黑钢', '富婆'],
+    '天火': ['菲林', '学者', '王者之杖'],
+    '煌': ['菲林', '精英干员', '热忱'],
+    '迷迭香': ['菲林', '精英干员', '念力'],
+    '澄闪': ['菲林', '静电', '理发师'],
+    '傀影': ['菲林', '剧团', '歌者'],
+    '银灰': ['菲林', '谢拉格', '霸总'],
+    '初雪': ['菲林', '谢拉格', '圣女'],
+    '玫兰莎': ['菲林', '剑圣', '维多利亚'],
+    '黑': ['菲林', '汐斯塔', '保镖'],
+
+    // 无尾血魔 / 女妖 / 魔王系萨卡兹
+    '华法琳': ['萨卡兹', '科研', '血魔'],
+    '菈玛莲': ['萨卡兹', '巴别塔', '女妖'],
+    '卡莱莎': ['萨卡兹', '魔王', '卡兹戴尔'],
 
     // 冰原与矿区双猎手（家电联姻核心）
     '提丰': ['萨卡兹', '冰原猎手', '萨米'],
@@ -3634,7 +3643,6 @@ Schema = (() => {
     '阿尔图罗': ['萨科塔', '乐师', '拉特兰'],
     '塑心': ['萨科塔', '乐师', '拉特兰', '共鸣'],
     '能天使': ['萨科塔', '企鹅物流', '拉特兰', '乐天'],
-    '莫斯提马': ['萨科塔', '堕天', '长尾', '时间'],
     '蕾缪安': ['萨科塔', '枢机', '拉特兰', '轮椅'],
     '安多恩': ['萨科塔', '寻路者', '拉特兰'],
     '送葬人': ['萨科塔', '公证所', '拉特兰', '机械'],
@@ -3663,8 +3671,7 @@ Schema = (() => {
     '星极': ['科研', '黎博利', '星象', '哥伦比亚'],
     '麦哲伦': ['科研', '黎博利', '极地', '莱茵生命'],
     '温蒂': ['科研', '阿戈尔', '洁癖', '工程'],
-    '可露希尔': ['萨卡兹', '科研', '奸商', '吸血鬼'],
-    '亚叶': ['科研', '沃尔珀', '长尾', '医师'],
+    '可露希尔': ['萨卡兹', '科研', '奸商', '血魔'],
     '艾雅法拉': ['科研', '卡普里尼', '火山', '莱塔尼亚'],
     '凯尔希': ['科研', '菲林', '巴别塔', '前文明'],
     '普瑞赛斯': ['科研', '前文明', '源石'],
@@ -3700,7 +3707,6 @@ Schema = (() => {
     '寒灾霜星': ['卡特斯', '雪怪', '天灾'],
     '早露': ['乌萨斯', '贵族', '学生会'],
     '卡谢娜': ['黎博利', '乌萨斯', '黑蛇'],
-    '斥罪': ['鲁珀', '法官', '叙拉古', '长尾'],
     '薇薇安娜': ['埃拉菲亚', '骑士', '烛骑士'],
     '黑键': ['卡普里尼', '巫王残响', '莱塔尼亚'],
     '白垩': ['卡普里尼', '乐手', '莱塔尼亚'],
@@ -3709,9 +3715,131 @@ Schema = (() => {
     '空': ['卡特斯', '企鹅物流', '偶像', '龙门'],
     '锡兰': ['黎博利', '汐斯塔', '学者', '贵族'],
     '羽毛笔': ['黎博利', '玻利瓦尔', '镰刀', '汐斯塔'],
-    '洁尔佩塔': ['沃尔珀', '长尾', '终末地'],
     '丰川祥子': ['异界', '乐手', 'AveMujica'],
   };
+
+  /**
+   * v0.4 全池干员三轴人设重校表（格式：[未来抗性, 过往抗性, 现实抗性]）：
+   *   设计原则：伤痛 / 脆弱 / 执念 / 性压抑越重，对应轴抗性越低；
+   *   同时将全池三轴均值拉齐至 ~53/52/55，彻底消灭「闭眼点过往通杀」的漏洞，服务图鉴渐进盲选玩法。
+   */
+  const V04_OPERATOR_AXES_OVERRIDE = {
+    '桃金娘': [36, 59, 66], '温蒂': [62, 61, 30], '星源': [34, 57, 64], '夜魔': [52, 53, 26],
+    '流明': [58, 53, 32], '白垩': [52, 51, 30], '亚叶': [34, 69, 44], '玫兰莎': [38, 63, 52],
+    '深靛': [56, 59, 32], '蓝毒': [68, 29, 50], '空弦': [42, 53, 60], '杰西卡': [54, 57, 26],
+    '雷蛇': [46, 61, 64], '琴柳': [46, 59, 60], '晓歌': [62, 61, 32], '星极': [36, 59, 60],
+    '松桐': [56, 65, 32], '妮芙': [66, 53, 32], '塞茜莉亚': [68, 51, 32], '刺玫': [38, 55, 62],
+    '诗怀雅': [44, 61, 64], '早露': [48, 23, 44], '麦哲伦': [52, 61, 70], '夜莺': [42, 19, 22],
+    '絮雨': [44, 25, 36], '空': [58, 55, 30], '遥': [38, 57, 64], '锡兰': [40, 57, 62],
+    '豆苗': [40, 57, 56], '卡莱莎': [62, 79, 76], '桑葚': [46, 61, 66], '澄闪': [46, 53, 24],
+    '卡谢娜': [68, 79, 32], '莎草': [34, 63, 50], '嘉辛塔': [62, 55, 28], '可露希尔': [58, 59, 32],
+    '芙兰卡': [40, 59, 62], '莱伊': [34, 53, 72], '巫恋': [34, 61, 46], '狮蝎': [64, 51, 24],
+    '林雨霞': [44, 65, 54], '羽毛笔': [66, 65, 30], '惊蛰': [42, 57, 66], '海沫': [28, 73, 46],
+    '鸿雪': [66, 31, 56], '黑键': [58, 47, 34], '瑕光': [36, 57, 60], '砾': [62, 31, 52],
+    '华法琳': [56, 83, 34], '艾丽妮': [70, 35, 60], '白面鸮': [68, 31, 52], '铃兰': [34, 57, 66],
+    '初雪': [62, 49, 26], '白金': [58, 65, 30], '风笛': [44, 65, 68], '德克萨斯': [64, 31, 66],
+    '艾雅法拉': [30, 53, 70], '提丰': [36, 57, 70], '森蚺': [36, 55, 74], '天火': [38, 57, 66],
+    '银灰': [66, 51, 36], '水月': [34, 63, 60], '安洁莉娜': [42, 59, 68], '伊内丝': [64, 33, 60],
+    '鞭刃': [32, 69, 56], '仇白': [36, 69, 54], '澪': [28, 47, 56], '多萝西': [38, 53, 64],
+    '洁尔佩塔': [84, 29, 74], '令': [80, 33, 72], '凯尔希': [86, 37, 66], '克莱门莎': [48, 57, 68],
+    '莫斯提马': [64, 29, 74], '霜星': [58, 47, 20], '史尔特尔': [52, 23, 74], 'W': [68, 33, 56],
+    '斥罪': [48, 49, 64], '泥岩': [42, 53, 62], '迷迭香': [55, 23, 56], '阿米娅': [32, 49, 76],
+    '拉普兰德': [66, 29, 62], '蔓德拉': [54, 65, 28], '能天使': [46, 57, 68], '蕾缪安': [48, 49, 60],
+    '煌': [44, 51, 68], '玛恩纳': [62, 61, 28], '临光': [54, 57, 72], '隐德来希': [56, 33, 62],
+    '厄尔苏拉': [54, 63, 32], '黑': [60, 29, 64], '陈': [68, 39, 70], '缪尔赛思': [62, 31, 68],
+    '薇薇安娜': [44, 51, 66], '苇草': [62, 29, 64], '傀影': [56, 25, 60], '颉': [44, 87, 20],
+    '安多恩': [54, 31, 60], '送葬人': [60, 37, 66], '幽灵鲨': [34, 51, 72], '斯卡蒂': [32, 61, 74],
+    '塑心': [66, 27, 74], '忍冬': [70, 31, 64], 'mon3tr': [46, 59, 62], '死芒': [82, 35, 56],
+    '乌尔比安': [68, 51, 36], '塔露拉': [42, 21, 52], '闪灵': [58, 29, 66], '阿斯卡纶': [58, 31, 60],
+    '年': [42, 53, 74], '丰川祥子': [56, 51, 24], '魔王': [84, 37, 22], '菈玛莲': [56, 41, 74],
+    '均': [46, 67, 70], '黍': [44, 53, 76], '夕': [64, 29, 82], '余': [42, 55, 74],
+    '逻各斯': [80, 33, 72], '普瑞赛斯': [99, 92, 97], '黑冠特蕾西娅': [86, 33, 80],
+    '终曲阿米娅': [82, 29, 84], '寒灾霜星': [74, 45, 26], '浊心斯卡蒂': [18, 81, 84], '希尔达': [72, 27, 62],
+  };
+
+  /** 将 v0.4 人设重校三轴同步灌入内置池与 POOL_BY_NAME（不影响工坊自定义角色） */
+  function applyV04AxesCalibration() {
+    try {
+      if (typeof PoolDB === 'undefined' || !PoolDB) return;
+      const patchEntry = (e) => {
+        if (!e || !e.name) return;
+        const ov = V04_OPERATOR_AXES_OVERRIDE[e.name];
+        if (!ov) return;
+        e.axes = [ov[0], ov[1], ov[2]];
+        e.rev = [100 - ov[0], 100 - ov[1], 100 - ov[2]];
+      };
+      Object.keys(PoolDB).forEach((L) => {
+        const layerObj = PoolDB[L];
+        if (!layerObj || typeof layerObj !== 'object') return;
+        ['作战', '非作战', 'boss'].forEach((k) => {
+          if (Array.isArray(layerObj[k])) layerObj[k].forEach(patchEntry);
+        });
+      });
+      if (typeof POOL_BY_NAME !== 'undefined' && POOL_BY_NAME) {
+        Object.keys(V04_OPERATOR_AXES_OVERRIDE).forEach((nm) => {
+          if (POOL_BY_NAME[nm]) patchEntry(POOL_BY_NAME[nm]);
+        });
+      }
+    } catch (e) {}
+  }
+
+  /**
+   * 12 名无定制九格立绘角色的官方全身图占位：
+   *   - 注入 ROUGE_PORTRAIT_CHART[name] = { '0': { a: url, b: url, c: url } }，三阶段复用同一图源但按 3 种图独立记图鉴；
+   *   - 同时纳入 V04_OFFICIAL_FALLBACK_SET，舞台渲染沿用 OFFICIAL_BODY_SCALE (1.4x) 让下半身基本出屏。
+   */
+  const V04_OFFICIAL_FALLBACK_SET = new Set([
+    '流明', '白垩', '松桐', '黑键', '银灰', '玛恩纳', '傀影', '安多恩', '送葬人', '乌尔比安', '余', '逻各斯',
+  ]);
+  function applyV04OfficialFallbackPortraits() {
+    try {
+      if (typeof ROUGE_PORTRAIT_CHART === 'undefined' || !ROUGE_PORTRAIT_CHART) return;
+      const explicit = {
+        '安多恩': 'https://media.prts.wiki/e/e6/Avg_avg_npc_351_1-1%241.png',
+        '白垩': (typeof Q_URL !== 'undefined' ? (Q_URL + 'Avg_avg_npc_482_1-1$1.png') : ''),
+      };
+      V04_OFFICIAL_FALLBACK_SET.forEach((nm) => {
+        if (ROUGE_PORTRAIT_CHART[nm]) return;
+        let url = explicit[nm] || '';
+        if (!url && typeof OperatorDB !== 'undefined' && OperatorDB[nm] && OperatorDB[nm].id && typeof officialBodyUrl === 'function') {
+          url = officialBodyUrl(OperatorDB[nm].id);
+        }
+        if (url) {
+          ROUGE_PORTRAIT_CHART[nm] = { '0': { a: url, b: url, c: url } };
+        }
+      });
+    } catch (e) {}
+  }
+
+  /**
+   * 渐进版图鉴盲选情报等级：
+   *   0 = 未知盲选（隐藏敌方三轴、雷达红三角与战术条差值）
+   *   1 = 已解锁侵蚀立绘(b)：仅提示最弱的一条轴名，不展示数值与雷达红三角
+   *   2 = 已解锁活化立绘(c) 或 已归入永久标本库（无需依赖是否解锁过 b，防开局立刻活化炸掉）：完全显示三轴与雷达红三角
+   */
+  function getEnemyIntelLevel(win, v, enemyName) {
+    try {
+      if (typeof TUTORIAL_MODE !== 'undefined' && TUTORIAL_MODE) return 2;
+      const raw = String(enemyName || '').trim();
+      const base = cleanName(raw);
+      if (!base) return 0;
+      if (typeof specFind === 'function' && v && specFind(v, base)) return 2;
+      if (typeof dexRead === 'function' && win) {
+        const deck = dexRead(win) || {};
+        const box = deck[base] || deck[raw] || null;
+        const art = (box && box.立绘 && typeof box.立绘 === 'object') ? box.立绘 : null;
+        if (art) {
+          const keys = Object.keys(art);
+          if (keys.some((k) => /c$/.test(k) && art[k] === true)) return 2;
+          if (keys.some((k) => /b$/.test(k) && art[k] === true)) return 1;
+        }
+      }
+      return 0;
+    } catch (e) { return 0; }
+  }
+
+  applyV04AxesCalibration();
+  applyV04OfficialFallbackPortraits();
 
   function getOperatorTraits(nameOrKey, opRec) {
     const base = cleanName(String(nameOrKey || ''));
@@ -4052,7 +4180,7 @@ Schema = (() => {
     '王权绝境': { 图标: '♛', 稀有: '传世', 标签: '奇物套装', 描述: '集齐《诸王的冠冕》与《国王的新枪》，在核心生命 ≤ 2 时赢下一场作战。' },
     '逆流旅人': { 图标: '⟲', 稀有: '珍奇', 标签: '时序构筑', 描述: '持有《逆时序车票》完成一次逆流穿越节点交锋。' },
     '密文宣告者': { 图标: '◈', 稀有: '珍奇', 标签: '密文构筑', 描述: '在单场节点出发前同时贴入 2 块及以上一次性密文板。' },
-    '超额崩坏大师': { 图标: '✦', 稀有: '珍奇', 标签: '作战突破', 描述: '在作战交锋中成功打出超额崩坏（敌方有效量化压至四分之一）。' },
+    '超额崩坏大师': { 图标: '✦', 稀有: '珍奇', 标签: '作战突破', 描述: '在作战交锋中成功打出超额崩坏（敌方有效量化减半并削减痴愚）。' },
     '刀尖舔血': { 图标: '⚔', 稀有: '传世', 标签: '绝境胜绩', 描述: '在核心生命仅剩 1 点时击败并收服一名险路恶敌首领。' },
     '资信大亨': { 图标: '◆', 稀有: '妙想', 标签: '经济成就', 描述: '单局持有精液突破 80，用资产厚度重塑泰拉谈判桌。' },
     '百变编组官': { 图标: '★', 稀有: '妙想', 标签: '编队构筑', 描述: '单局同时部署主战干员与至少 3 名协战干员协同出击。' },
@@ -4829,7 +4957,8 @@ Schema = (() => {
       const need = dCtx.needAxes || 1;
       const canBreak = winAxes.length >= need;
 
-      // 判定破防档位：0 = 未破防 | 1 = 常规破防(量化×0.5) | 2 = 超额崩坏(量化×0.25, 痴愚-1)
+      // 判定破防档位：0 = 未破防 | 1 = 常规破防(削弱 25%, 量化×0.75) | 2 = 超额崩坏(削弱 50%, 量化×0.50, 痴愚-1)
+      // 难度 5 起 need=2：常规破防须同时满足 ≥2 条轴优势；开启强袭注入时若加值后满足 need 则直升超额崩坏，否则仅给常规破防
       let breakTier = 0;
       let activeAxis = '';
       if (chosenAxis === '直战') {
@@ -4837,9 +4966,13 @@ Schema = (() => {
       } else if (chosenAxis === '未来' || chosenAxis === '过往' || chosenAxis === '现实') {
         activeAxis = chosenAxis;
         const axisWon = nodeAxes[chosenAxis] >= effPoll[chosenAxis];
-        if (axisWon && (canBreak || overdrive)) {
-          const isCrush = (nodeAxes[chosenAxis] - effPoll[chosenAxis]) >= 30 || winAxes.length === 3 || overdrive;
-          breakTier = isCrush ? 2 : 1;
+        if (axisWon) {
+          if (canBreak) {
+            const isCrush = (nodeAxes[chosenAxis] - effPoll[chosenAxis]) >= 30 || winAxes.length === 3 || overdrive;
+            breakTier = isCrush ? 2 : 1;
+          } else if (overdrive) {
+            breakTier = 1;
+          }
         }
       } else if (canBreak) {
         // 默认预览最优轴
@@ -4856,7 +4989,7 @@ Schema = (() => {
       if (cipherQuantDelta) {
         rawEq = Math.max(1, rawEq + cipherQuantDelta);
       }
-      const effEq = breakTier === 2 ? (rawEq * 0.25) : (breakTier === 1 ? (rawEq * 0.5) : rawEq);
+      const effEq = breakTier === 2 ? r2(rawEq * 0.5) : (breakTier === 1 ? r2(rawEq * 0.75) : rawEq);
       const finalFolly = breakTier === 2 ? Math.max(0, effFolly - 1) : effFolly;
       const knDelta = dCtx.knownReverse ? -known : known;
       const diffScore = r2((totalDeqPre + knDelta) - (effEq + finalFolly));
@@ -5082,7 +5215,7 @@ Schema = (() => {
     let verdictSentence = '';
     if (bt.advantage && dDirect > 0) {
       verdictSentence = '综合判定：我方处于明显优势。无论是顺着优势轴削弱她的认知与常识（'
-        + (bt.breakTier === 2 ? '可达成超额崩坏，令她彻底难以维持原有防线' : '可达成常规破防，令敌方战力减半')
+        + (bt.breakTier === 2 ? '可达成超额崩坏，令敌方战力减半且痴愚下降' : '可达成常规破防，令敌方战力削弱 25%')
         + '），还是直接正面交锋，最终都能顺利取胜并收服<' + enemyName + '>。';
     } else if (bt.advantage && bt.diff > 0) {
       verdictSentence = '综合判定：直接硬拼正面战力会落败，但只要先顺着优势轴削弱她（'
@@ -17932,6 +18065,7 @@ Schema = (() => {
     .rp-cp-top { display: flex; align-items: baseline; justify-content: center; gap: 5px; line-height: 1.15; }
     .rp-cp-mid { display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
     .rp-cp-chart { flex: 0 0 auto; line-height: 0; }
+    body:not(.ui-compact) .rp-cp-chart svg { width: 92px; height: 80px; }
     .rp-cp-l, .rp-cp-r { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
     .rp-cp-l { align-items: flex-end; }
     .rp-cp-r { align-items: flex-start; }
@@ -18293,9 +18427,19 @@ Schema = (() => {
           bar.id = 'tactical-bar';
           area.parentNode.insertBefore(bar, area);
         }
-        // 点空白处关闭检视浮窗
+        // 点空白处关闭检视浮窗 + 右侧选项与自由定向轴双向互斥（捕获阶段监听，不受 opt-card stopPropagation 影响）
         if (!doc.body.dataset.v04ClickBound) {
           doc.body.dataset.v04ClickBound = '1';
+          doc.addEventListener('click', (e) => {
+            const t = e.target;
+            if (t && t.closest) {
+              const optCard = t.closest('#option-rail .opt-card:not([data-reward-card]):not([data-leave-card])');
+              if (optCard && this._v04ChosenAxis) {
+                this._v04ChosenAxis = '';
+                this._refreshTacticalBar();
+              }
+            }
+          }, true);
           doc.addEventListener('click', (e) => {
             const t = e.target;
             if (t && t.closest && t.closest('#ps-inspect-pop, #radar-bd-pop, .ps-slot img.ps-main, #radar-panel')) return;
@@ -18333,6 +18477,20 @@ Schema = (() => {
       _v04RosterChangedInNode: false,  // 战斗中途调配过主战/协战 → 下轮强制附带最新实算覆盖旧报
       _v04PendingRelicNote: '',        // 玩家在战利品三选一中选完奇物后，待附带告知 AI 的说明
       _v04RewardShownKey: '',          // 本节点是否已自动弹出过一次奇物三选一
+      _v04NodeRelicOffers: [],         // 内存兜底保存本节点预抽的 3 件候选奇物，防止 MVU 缺失时无法弹窗
+
+      /** 返回敌方最低抗性轴名（用于图鉴 1 级渐进情报「弱点提示」） */
+      _weakestAxisOf(poll) {
+        const p = poll || {};
+        let best = '未来';
+        let minV = Number(p.未来);
+        if (!isFinite(minV)) minV = 999;
+        ['过往', '现实'].forEach((ax) => {
+          const val = Number(p[ax]);
+          if (isFinite(val) && val < minV) { minV = val; best = ax; }
+        });
+        return best;
+      },
 
       /** 覆写进节点数值叠加浮窗：若 message_id:-1 尚未同步 $切片 则直接回退 State.currentNodeData，彻底根治「敌方档案缺失」误报 */
       _showNodeStackOverlay() {
@@ -18391,9 +18549,17 @@ Schema = (() => {
           if (combat && calc.enemy && calc.battle) {
             const ce = calc.enemy;
             const bt = calc.battle;
-            rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">敌方「' + this._esc(ce.name || enemyName) + '」：量化 <b>' + this._num(ce.rawQuant) + '</b> · 痴愚 <b>' + this._num(ce.effFolly) + '</b> · 抗性 <b>' + this._num(ce.effPoll.未来) + '</b>/<b>' + this._num(ce.effPoll.过往) + '</b>/<b>' + this._num(ce.effPoll.现实) + '</b></div>'); i++;
-            const adv = (bt.crushAxes && bt.crushAxes.length) ? ('超额 ' + bt.crushAxes.join('/')) : ((bt.winAxes && bt.winAxes.length) ? ('破防 ' + bt.winAxes.join('/')) : '无优势轴');
-            rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">' + this._esc(adv) + '　判定：<b>' + this._esc(bt.verdict) + '</b>（战报将于首次行动时下发）</div>'); i++;
+            const intel = getEnemyIntelLevel(this.win, v, ce.name || enemyName);
+            if (intel >= 2) {
+              rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">敌方「' + this._esc(ce.name || enemyName) + '」：量化 <b>' + this._num(ce.rawQuant) + '</b> · 痴愚 <b>' + this._num(ce.effFolly) + '</b> · 抗性 <b>' + this._num(ce.effPoll.未来) + '</b>/<b>' + this._num(ce.effPoll.过往) + '</b>/<b>' + this._num(ce.effPoll.现实) + '</b></div>'); i++;
+              const adv = (bt.crushAxes && bt.crushAxes.length) ? ('超额 ' + bt.crushAxes.join('/')) : ((bt.winAxes && bt.winAxes.length) ? ('破防 ' + bt.winAxes.join('/')) : '无优势轴');
+              rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">' + this._esc(adv) + '　判定：<b>' + this._esc(bt.verdict) + '</b></div>'); i++;
+            } else if (intel === 1) {
+              const wk = this._weakestAxisOf(ce.effPoll);
+              rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">敌方「' + this._esc(ce.name || enemyName) + '」：量化 <b>' + this._num(ce.rawQuant) + '</b> · 痴愚 <b>' + this._num(ce.effFolly) + '</b> · 弱点 <b>' + wk + '轴</b></div>'); i++;
+            } else {
+              rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">敌方「' + this._esc(ce.name || enemyName) + '」：量化 <b>' + this._num(ce.rawQuant) + '</b> · 痴愚 <b>' + this._num(ce.effFolly) + '</b> · 三轴未知</div>'); i++;
+            }
           }
           el.innerHTML = '<div class="stack-box">'
             + '<div class="stack-title stack-row" style="animation-delay:.06s">进入「' + this._esc(type || '节点') + '」</div>'
@@ -18407,7 +18573,7 @@ Schema = (() => {
         } catch (e) {}
       },
 
-      /** 当前节点是否有待领取的战利品奇物（仅作战类胜后配发） */
+      /** 当前节点是否有待领取的战利品奇物（仅作战类胜后配发；即使 $候选奇物 丢失也兜底放行） */
       _hasUnclaimedCombatReward() {
         try {
           if (State.currentStatus !== 'event_node' || this._replayOn()) return false;
@@ -18418,11 +18584,11 @@ Schema = (() => {
           const nd = (sl.$nodeData && typeof sl.$nodeData === 'object') ? sl.$nodeData : (State.currentNodeData || {});
           const type = String(nd.type || State.nodeType || '');
           if (COMBAT_NODE_TYPES.indexOf(type) < 0 || nd.已通关) return false;
-          return Array.isArray(sl.$候选奇物) && sl.$候选奇物.length > 0;
+          return true;
         } catch (e) { return false; }
       },
 
-      /** 打开「战利品配发 · 奇物三选一」弹窗（前端直接落账，并队列告知 AI 所获奇物与效果） */
+      /** 打开「战利品配发 · 奇物三选一」弹窗（三级兜底：变量 $候选奇物 → 内存缓存 → 现场重抽） */
       _openRelicRewardModal(fromLeaveAttempt) {
         try {
           const doc = this.win && this.win.document;
@@ -18431,7 +18597,24 @@ Schema = (() => {
           if (old) old.remove();
           const v = readVars(this.win);
           const sl = v['$切片'] || {};
-          const offers = (Array.isArray(sl.$候选奇物) ? sl.$候选奇物 : []).slice(0, 3);
+          const nd = (sl.$nodeData && typeof sl.$nodeData === 'object') ? sl.$nodeData : (State.currentNodeData || {});
+          const type = String(nd.type || State.nodeType || '');
+          let offers = (Array.isArray(sl.$候选奇物) ? sl.$候选奇物 : []).filter(Boolean).slice(0, 3);
+          if (!offers.length && Array.isArray(this._v04NodeRelicOffers) && this._v04NodeRelicOffers.length) {
+            offers = this._v04NodeRelicOffers.slice(0, 3);
+          }
+          if (!offers.length) {
+            const offerTier = (type === '险路恶敌' || type === '紧急作战') ? 'elite' : 'normal';
+            const rolled = rollRelicOffers(v, 3, offerTier);
+            offers = rolled.map((r) => r.name);
+            this._v04NodeRelicOffers = offers.slice();
+            if (offers.length) {
+              writeVars(this.win, (d) => {
+                const s = d['$切片'] = d['$切片'] || {};
+                s.$候选奇物 = offers.slice();
+              });
+            }
+          }
           if (!offers.length) {
             if (fromLeaveAttempt) this._leaveNode();
             return;
@@ -18466,12 +18649,12 @@ Schema = (() => {
           const ov = doc.createElement('div');
           ov.id = 'v04-reward-ov';
           ov.innerHTML = '<div id="v04-reward-modal">'
-            + '<div class="dp-head"><div class="dp-head-t">◆ 战利品配发 <small>请从以下 3 件收藏品中选择 1 件入库（由系统直接分配，无需 AI 写入）</small></div>'
+            + '<div class="dp-head"><div class="dp-head-t">◆ 战利品配发 <small>择一收纳</small></div>'
             + '<button type="button" class="v04-pop-close" id="rw-x" style="font-size:18px">✕</button></div>'
             + '<div class="rw-grid ds-scroll">' + cardsHTML + '</div>'
             + '<div class="dp-foot">'
-            + '<span>领取后将在你下次发言或离开节点时自动同步告知 AI 所获物品与效果。</span>'
-            + '<button type="button" class="mini-btn gray" id="rw-skip">' + (fromLeaveAttempt ? '放弃领取并离开' : '稍后再领') + '</button>'
+            + '<span></span>'
+            + '<button type="button" class="mini-btn gray" id="rw-skip">' + (fromLeaveAttempt ? '放弃并离开' : '稍后领取') + '</button>'
             + '</div></div>';
           doc.body.appendChild(ov);
 
@@ -18523,7 +18706,7 @@ Schema = (() => {
         this._syncHiddenFlags();
         this.refreshStats();
         this._ensureLeaveCard();
-        this._toast('已获得收藏品「' + nm + '」！（下次发言或离开节点将自动告知 AI）');
+        this._toast('已获得收藏品「' + nm + '」');
       },
 
       /** 扩展离开卡挂载：若战斗已胜利且奇物尚未领取，自动补一张「◆ 领取战利品奇物」按钮并首次自动弹出三选一 */
@@ -18541,12 +18724,22 @@ Schema = (() => {
             const b = doc.createElement('button');
             b.className = 'opt-card v04-reward-btn';
             b.setAttribute('data-reward-card', '1');
-            b.title = '从本战配发的 3 件收藏品中选择 1 件';
+            b.title = '选择 1 件战利品收藏品';
             b.innerHTML = '◆ 领取战利品奇物（3选1）';
             b.onclick = (e) => { e.stopPropagation(); this._openRelicRewardModal(false); };
             const leaveBtn = rail.querySelector('[data-leave-card]');
             if (leaveBtn) rail.insertBefore(b, leaveBtn);
             else rail.appendChild(b);
+          }
+          // 无论由 _updateNodeLeaveGate 还是 _ensureLeaveCard 触发通关，都确保首次自动弹出三选一
+          const v = readVars(this.win);
+          const nd = ((v['$切片'] || {}).$nodeData) || State.currentNodeData || {};
+          const rKey = String(nd.节点编号 || '') + '|' + String(nd.type || '');
+          if (rKey && this._v04RewardShownKey !== rKey) {
+            this._v04RewardShownKey = rKey;
+            setTimeout(() => {
+              if (this._hasUnclaimedCombatReward()) this._openRelicRewardModal(false);
+            }, 350);
           }
         } catch (e) {}
       },
@@ -18764,29 +18957,29 @@ Schema = (() => {
           }).join('');
 
           modal.innerHTML = '<div class="dp-head">'
-            + '<div class="dp-head-t">◈ 出战编组台 <small>主战提供三轴底盘 · 协战按主/副轴叠加补强与战力</small></div>'
+            + '<div class="dp-head-t">◈ 出战编组台 <small>主战定底盘 · 协战供支援</small></div>'
             + '<button type="button" class="v04-pop-close" id="dp-x" style="font-size:18px">✕</button>'
             + '</div>'
             + '<div class="dp-top">'
             + '<div class="dp-box main-seat">'
-            + '<div class="dp-cap"><span>◈ 主战席（全队底盘）</span><span>去量化 ' + this._num(baseOp.去量化 || 5) + '</span></div>'
+            + '<div class="dp-cap"><span>◈ 主战席</span><span>去量化 ' + this._num(baseOp.去量化 || 5) + '</span></div>'
             + '<div class="dp-main-row">'
             + '<img src="' + this._esc(opAva(baseKey)) + '" alt="">'
             + '<div><div style="font-weight:700;font-size:14px;color:#fff">' + this._esc(cleanName(baseKey)) + '</div>'
-            + '<div style="font-size:11px;color:#b8cbe4;margin-top:2px">底盘 未' + this._num(bp.未来) + ' / 过' + this._num(bp.过往) + ' / 现' + this._num(bp.现实) + '</div></div>'
+            + '<div style="font-size:11px;color:#b8cbe4;margin-top:2px">未' + this._num(bp.未来) + ' / 过' + this._num(bp.过往) + ' / 现' + this._num(bp.现实) + '</div></div>'
             + '</div></div>'
             + '<div class="dp-box ast-seat">'
             + '<div class="dp-cap"><span>★ 协战席</span><span>' + assists.length + ' / ' + cap + '</span></div>'
             + '<div class="dp-ast-slots">' + astChips + emptySlots + '</div>'
             + '</div>'
             + '<div class="dp-box">'
-            + '<div class="dp-cap"><span>◆ 当前长期总池</span><span>实时预览</span></div>'
+            + '<div class="dp-cap"><span>◆ 长期总池</span><span>实时</span></div>'
             + '<div class="dp-stat-line"><span>有效去量化</span><b>' + this._num(calc.deq) + '</b></div>'
             + '<div class="dp-stat-line"><span style="white-space:nowrap">未 / 过 / 现</span><b style="white-space:nowrap">' + this._num(calc.longAxes.未来) + ' / ' + this._num(calc.longAxes.过往) + ' / ' + this._num(calc.longAxes.现实) + '</b></div>'
             + '</div></div>'
             + '<div class="dp-grid ds-scroll">' + cards + '</div>'
             + '<div class="dp-foot">'
-            + '<span>提示：作战节点一旦开打将锁死出战席位；如需晋升活化请前往「干员编队」。</span>'
+            + '<span></span>'
             + '<button type="button" class="mini-btn gold" id="dp-done">完成编组</button>'
             + '</div>';
 
@@ -18929,35 +19122,56 @@ Schema = (() => {
         if (side === 'enemy' && calc.enemy) {
           const ce = calc.enemy;
           const bt = calc.battle;
+          const intel = getEnemyIntelLevel(this.win, v, ce.name || roleKey);
           bodyHTML += '<div class="v04-stat-row">'
-            + '<span>有效量化 <b>' + this._num(ce.effQuant) + '</b>'
-            + (ce.effQuant !== ce.rawQuant ? ' <small style="color:#9ab0cf">(原 ' + this._num(ce.rawQuant) + ')</small>' : '') + '</span>'
-            + '<span>痴愚护盾 <b>' + this._num(ce.effFolly) + '</b>'
-            + (ce.effFolly !== ce.rawFolly ? ' <small style="color:#9ab0cf">(原 ' + this._num(ce.rawFolly) + ')</small>' : '') + '</span>'
+            + '<span>量化 <b>' + this._num(intel >= 2 ? ce.effQuant : ce.rawQuant) + '</b>'
+            + (intel >= 2 && ce.effQuant !== ce.rawQuant ? ' <small style="color:#9ab0cf">(原 ' + this._num(ce.rawQuant) + ')</small>' : '') + '</span>'
+            + '<span>痴愚 <b>' + this._num(intel >= 2 ? ce.effFolly : ce.rawFolly) + '</b>'
+            + (intel >= 2 && ce.effFolly !== ce.rawFolly ? ' <small style="color:#9ab0cf">(原 ' + this._num(ce.rawFolly) + ')</small>' : '') + '</span>'
             + '</div>';
-          ['未来', '过往', '现实'].forEach((ax) => {
-            const ev = ce.effPoll[ax];
-            const rv = ce.rawPoll[ax];
-            const myV = calc.nodeAxes[ax];
-            const dl = Math.round((myV - ev) * 10) / 10;
-            const isCrush = dl >= 30;
-            const isWin = dl >= 0;
-            const stCls = isCrush ? 'crush' : (isWin ? 'win' : '');
-            const stTxt = isCrush ? ('超额 +' + dl) : (isWin ? ('优势 +' + dl) : ('差 ' + dl));
-            const pct = Math.max(4, Math.min(100, Math.round(ev)));
-            bodyHTML += '<div class="v04-ax-row">'
-              + '<span>' + ax + '</span>'
-              + '<div class="v04-ax-bar enemy"><i style="width:' + pct + '%"></i></div>'
-              + '<span class="v04-ax-st ' + stCls + '">' + this._num(ev)
-              + (ev !== rv ? '(' + (ev - rv) + ')' : '') + ' · ' + stTxt + '</span>'
-              + '</div>';
-          });
-          if (ce.notes && ce.notes.length) {
-            bodyHTML += '<div style="font-size:10.5px;color:#8ef2f8;margin-top:4px">▸ ' + this._esc(ce.notes.join(' ｜ ')) + '</div>';
-          }
-          if (bt) {
-            const tierName = bt.breakTier === 2 ? '超额崩坏 (敌量化×0.25 · 痴愚-1)' : (bt.breakTier === 1 ? '常规破防 (敌量化×0.5)' : '硬碰硬 (未破防)');
-            bodyHTML += '<div style="font-size:11px;color:#ffd875;margin-top:4px">当前态势：' + tierName + ' → <b>' + bt.verdict + '</b></div>';
+          if (intel >= 2) {
+            ['未来', '过往', '现实'].forEach((ax) => {
+              const ev = ce.effPoll[ax];
+              const rv = ce.rawPoll[ax];
+              const myV = calc.nodeAxes[ax];
+              const dl = Math.round((myV - ev) * 10) / 10;
+              const isCrush = dl >= 30;
+              const isWin = dl >= 0;
+              const stCls = isCrush ? 'crush' : (isWin ? 'win' : '');
+              const stTxt = isCrush ? ('超额 +' + dl) : (isWin ? ('优势 +' + dl) : ('差 ' + dl));
+              const pct = Math.max(4, Math.min(100, Math.round(ev)));
+              bodyHTML += '<div class="v04-ax-row">'
+                + '<span>' + ax + '</span>'
+                + '<div class="v04-ax-bar enemy"><i style="width:' + pct + '%"></i></div>'
+                + '<span class="v04-ax-st ' + stCls + '">' + this._num(ev)
+                + (ev !== rv ? '(' + (ev - rv) + ')' : '') + ' · ' + stTxt + '</span>'
+                + '</div>';
+            });
+            if (ce.notes && ce.notes.length) {
+              bodyHTML += '<div style="font-size:10.5px;color:#8ef2f8;margin-top:4px">▸ ' + this._esc(ce.notes.join(' ｜ ')) + '</div>';
+            }
+            if (bt) {
+              const tierName = bt.breakTier === 2 ? '超额崩坏 (-50% · 痴愚-1)' : (bt.breakTier === 1 ? '常规破防 (-25%)' : '未破防');
+              bodyHTML += '<div style="font-size:11px;color:#ffd875;margin-top:4px">态势：' + tierName + ' → <b>' + bt.verdict + '</b></div>';
+            }
+          } else if (intel === 1) {
+            const wk = this._weakestAxisOf(ce.effPoll);
+            ['未来', '过往', '现实'].forEach((ax) => {
+              const isWk = ax === wk;
+              bodyHTML += '<div class="v04-ax-row">'
+                + '<span>' + ax + '</span>'
+                + '<div class="v04-ax-bar enemy"><i style="width:' + (isWk ? 24 : 50) + '%;opacity:.35"></i></div>'
+                + '<span class="v04-ax-st ' + (isWk ? 'win' : '') + '">' + (isWk ? '✦ 弱点' : '???') + '</span>'
+                + '</div>';
+            });
+          } else {
+            ['未来', '过往', '现实'].forEach((ax) => {
+              bodyHTML += '<div class="v04-ax-row">'
+                + '<span>' + ax + '</span>'
+                + '<div class="v04-ax-bar enemy"><i style="width:0%"></i></div>'
+                + '<span class="v04-ax-st">???</span>'
+                + '</div>';
+            });
           }
         } else {
           const p = op.污染 || { 未来: 50, 过往: 50, 现实: 50 };
@@ -19153,8 +19367,7 @@ Schema = (() => {
         pop.className = 'v04-pop';
         pop.dataset.pinned = togglePin ? '1' : '0';
         pop.innerHTML = '<div class="v04-pop-head">'
-          + '<div class="v04-pop-title"><div class="v04-pop-nm">三轴与战力构成</div>'
-          + '<div class="v04-pop-sub"><span>底盘加算 → 层沉淀 → 奇物乘底盘 → 终乘</span></div></div>'
+          + '<div class="v04-pop-title"><div class="v04-pop-nm">三轴与战力构成</div></div>'
           + '<button type="button" class="v04-pop-close">✕</button></div>'
           + '<table class="v04-bd-tbl"><thead><tr><th>构成项</th><th>未来</th><th>过往</th><th>现实</th></tr></thead><tbody>'
           + rows + '</tbody></table>'
@@ -19177,7 +19390,40 @@ Schema = (() => {
         } catch (e) {}
       },
 
-      /** 升级版三轴雷达 HTML：桌面端同样使用零重叠排版，战斗时叠加敌方「实效抗性」红线并保持与战术条完全同源 */
+      /** 同比例三轴雷达 SVG（我方蓝三角 + 敌方红三角共享 scaleMax，避免破百时缩放失真） */
+      _radarChartSVG(pollArr, enemyArr) {
+        const CX = 60, CY = 64, R = 38;
+        const vals = [Number(pollArr && pollArr[0]) || 0, Number(pollArr && pollArr[1]) || 0, Number(pollArr && pollArr[2]) || 0];
+        const hasE = Array.isArray(enemyArr) && enemyArr.length === 3;
+        const evals = hasE ? [Number(enemyArr[0]) || 0, Number(enemyArr[1]) || 0, Number(enemyArr[2]) || 0] : [0, 0, 0];
+        const scaleMax = Math.max(100, vals[0], vals[1], vals[2], evals[0], evals[1], evals[2]);
+        const px = (i, r) => {
+          const a = Math.PI / 2 + i * 2 * Math.PI / 3;
+          return (CX + Math.cos(a) * r).toFixed(1) + ',' + (CY - Math.sin(a) * r).toFixed(1);
+        };
+        const ring = (r) => [0, 1, 2].map((i) => px(i, r)).join(' ');
+        const data = [0, 1, 2].map((i) => px(i, R * vals[i] / scaleMax)).join(' ');
+        let enemyPoly = '';
+        if (hasE) {
+          const edata = [0, 1, 2].map((i) => px(i, R * evals[i] / scaleMax)).join(' ');
+          enemyPoly = '<polygon points="' + edata + '" fill="rgba(255,92,92,.18)" stroke="#ff6a6a" stroke-width="1.6"/>';
+        }
+        const BW = R * 2 * Math.cos(Math.PI / 6);
+        const BH = R * 1.5;
+        const X0 = Math.round(CX - BW / 2) - 1;
+        const Y0 = Math.round(CY - R) - 1;
+        const W = Math.round(BW) + 2;
+        const H = Math.round(BH) + 2;
+        return '<svg width="' + W + '" height="' + H + '" viewBox="' + X0 + ' ' + Y0 + ' ' + W + ' ' + H + '"'
+          + ' preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">'
+          + '<polygon points="' + ring(R) + '" fill="none" stroke="#3a3f4a"/>'
+          + '<polygon points="' + ring(R / 2) + '" fill="none" stroke="#2a2e38"/>'
+          + enemyPoly
+          + '<polygon points="' + data + '" fill="rgba(122,200,255,.22)" stroke="#7ac8ff" stroke-width="1.6"/>'
+          + '</svg>';
+      },
+
+      /** 升级版三轴雷达 HTML：按渐进图鉴情报同步敌方红三角叠图与盲选隐藏 */
       _radarPanelHTML() {
         const v = readVars(this.win);
         const inNode = State.currentStatus === 'event_node';
@@ -19192,19 +19438,24 @@ Schema = (() => {
         let enemyArr = null;
         let enemyTxt = '';
         if (inNode && calc.enemy) {
+          const intel = getEnemyIntelLevel(this.win, v, calc.enemy.name);
           const ep = calc.enemy.effPoll;
           const rp = calc.enemy.rawPoll;
-          enemyArr = [ep.未来, ep.过往, ep.现实];
-          const fmtE = (k) => (ep[k] < rp[k]
-            ? ('<b style="color:#7ef0c8">' + this._num(ep[k]) + '↓</b>')
-            : this._num(ep[k]));
-          enemyTxt = '<div class="rp-enemy">敌抗 ' + fmtE('未来') + ' / ' + fmtE('过往') + ' / ' + fmtE('现实') + '</div>';
+          if (intel >= 2) {
+            enemyArr = [ep.未来, ep.过往, ep.现实];
+            const fmtE = (k) => (ep[k] < rp[k]
+              ? ('<b style="color:#7ef0c8">' + this._num(ep[k]) + '↓</b>')
+              : this._num(ep[k]));
+            enemyTxt = '<div class="rp-enemy">敌抗 ' + fmtE('未来') + ' / ' + fmtE('过往') + ' / ' + fmtE('现实') + '</div>';
+          } else if (intel === 1) {
+            enemyTxt = '<div class="rp-enemy">弱点：<b>' + this._weakestAxisOf(ep) + '轴</b></div>';
+          } else {
+            enemyTxt = '<div class="rp-enemy" style="color:#859ab8">敌抗 未知</div>';
+          }
         }
 
         const compact = this.body.classList.contains('ui-compact');
         const three = [axes.未来, axes.过往, axes.现实];
-        const chartW = compact ? 62 : 108;
-        const chartH = compact ? 54 : 88;
         const radarBlock = '<div class="rp-cp" style="' + (compact ? '' : 'width:100%;margin-top:2px') + '">'
           + '<div class="rp-cp-top" style="' + (compact ? '' : 'gap:5px;margin-bottom:2px') + '">'
           + '<i style="' + (compact ? '' : 'font-style:normal;color:#9fe3ff;font-size:11px') + '">未来</i>'
@@ -19212,7 +19463,7 @@ Schema = (() => {
           + '<div class="rp-cp-mid" style="' + (compact ? '' : 'gap:4px') + '">'
           + '<span class="rp-cp-l"><i style="' + (compact ? '' : 'font-style:normal;color:#9fe3ff;font-size:10.5px') + '">过往</i>'
           + '<b style="' + (compact ? '' : 'color:#fff;font-size:11.5px') + '">' + this._num(three[1]) + '</b></span>'
-          + '<span class="rp-cp-chart" style="flex:0 0 auto;line-height:0">' + this._radarChartSVG(three, chartW, chartH, enemyArr) + '</span>'
+          + '<span class="rp-cp-chart" style="flex:0 0 auto;line-height:0">' + this._radarChartSVG(three, enemyArr) + '</span>'
           + '<span class="rp-cp-r"><i style="' + (compact ? '' : 'font-style:normal;color:#9fe3ff;font-size:10.5px') + '">现实</i>'
           + '<b style="' + (compact ? '' : 'color:#fff;font-size:11.5px') + '">' + this._num(three[2]) + '</b></span>'
           + '</div></div>';
@@ -19285,6 +19536,9 @@ Schema = (() => {
 
           const calc = computeV04PoolAndBattle(v, {});
           const bt = calc.battle;
+          const enemyNm = String((calc.enemy && calc.enemy.name) || ni.$当前敌方 || '');
+          const intel = getEnemyIntelLevel(this.win, v, enemyNm);
+          const wkAx = (intel === 1 && calc.enemy) ? this._weakestAxisOf(calc.enemy.effPoll) : '';
           const money = Number((v['玩家资源'] || {}).精液) || 0;
           const axes = ['过往', '现实', '未来'];
           let bestAx = '现实';
@@ -19294,16 +19548,23 @@ Schema = (() => {
             if (d > bestD) { bestD = d; bestAx = k; }
             const locked = this._v04ChosenAxis === k;
             let cls = 'tb-pill' + (locked ? ' active' : '');
-            let badge = (d >= 0 ? ('+' + d) : String(d));
-            if (bt && bt.crushAxes.indexOf(k) >= 0) { cls += ' crush'; badge += ' ★★崩坏'; }
-            else if (bt && bt.winAxes.indexOf(k) >= 0) { cls += ' win'; badge += ' ★破防'; }
-            return '<button type="button" class="' + cls + '" data-ax="' + k + '" title="点击可为自由发言锁定〔' + k + '轴〕；未锁定时点右侧选项自动匹配">'
-              + k + ' <i>' + badge + '</i></button>';
+            let badgeHtml = '';
+            if (intel >= 2) {
+              let badge = (d >= 0 ? ('+' + d) : String(d));
+              if (bt && bt.crushAxes.indexOf(k) >= 0) { cls += ' crush'; badge += ' ★★崩坏'; }
+              else if (bt && bt.winAxes.indexOf(k) >= 0) { cls += ' win'; badge += ' ★破防'; }
+              badgeHtml = ' <i>' + badge + '</i>';
+            } else if (intel === 1 && k === wkAx) {
+              cls += ' win';
+              badgeHtml = ' <i>✦弱点</i>';
+            }
+            return '<button type="button" class="' + cls + '" data-ax="' + k + '" title="自由定向：' + k + '轴">'
+              + k + badgeHtml + '</button>';
           }).join('');
 
-          // 预测开启强袭是否能扭转战局（新手策略提示）
+          // 仅在 2 级完整情报下提示“强袭可逆转”，避免 0/1 级盲选泄密
           let canClutch = false;
-          if (bt && money >= 10 && (bt.diff <= 0 || bt.breakTier < 2)) {
+          if (intel >= 2 && bt && money >= 10 && (bt.diff <= 0 || bt.breakTier < 2)) {
             const odSim = computeV04PoolAndBattle(v, { chosenAxis: this._v04ChosenAxis || bestAx, overdrive: true });
             if (odSim.battle && ((bt.diff <= 0 && odSim.battle.diff > 0) || (bt.breakTier === 0 && odSim.battle.breakTier >= 1))) {
               canClutch = true;
@@ -19313,19 +19574,25 @@ Schema = (() => {
           const odOn = !!this._v04Overdrive && money >= 10;
           if (this._v04Overdrive && money < 10) this._v04Overdrive = false;
           const odLabel = odOn
-            ? '⚡ 强袭已就绪 (-10精液)'
+            ? '⚡ 强袭就绪 (-10精液)'
             : (canClutch ? '⚡ 强袭可逆转 (10精液)' : '⚡ 强袭注入 (10精液)');
           const odBtn = '<button type="button" class="tb-pill overdrive' + (odOn ? ' active' : (canClutch ? ' can-clutch' : '')) + '" id="tb-od"'
-            + ' title="消耗 10 精液：本次干涉轴临时 +20，击穿时直升超额崩坏（敌量化×0.25，痴愚-1）">'
+            + ' title="消耗 10 精液：本次干涉轴 +20">'
             + odLabel + '</button>';
 
-          const capTxt = this._v04ChosenAxis ? ('自由定向:' + this._v04ChosenAxis) : '三轴压制';
+          const capTxt = this._v04ChosenAxis ? ('自由定向:' + this._v04ChosenAxis) : '自由定向';
           bar.innerHTML = '<span class="tb-cap">' + capTxt + '</span>' + pills + odBtn;
           bar.querySelectorAll('[data-ax]').forEach((b) => {
             b.onclick = (e) => {
               e.stopPropagation();
               const k = b.dataset.ax || '';
               this._v04ChosenAxis = (this._v04ChosenAxis === k) ? '' : k;
+              // 双向互斥：选中自由定向轴时，自动取消右侧已展开的特定选项
+              if (this._v04ChosenAxis) {
+                try {
+                  doc.querySelectorAll('#option-rail .opt-card.expanded').forEach((c) => c.classList.remove('expanded'));
+                } catch (err) {}
+              }
               this._refreshTacticalBar();
             };
           });
@@ -19453,7 +19720,7 @@ Schema = (() => {
         let judge = '';
         const dDirect = Number(b.directDiff != null ? b.directDiff : b.diff) || 0;
         if (b.advantage && dDirect > 0) {
-          judge = '判定：可实施常识削弱（' + (b.breakTier === 2 ? '可打出超额崩坏，令其认知彻底重构' : '常规削弱战力减半') + '），且即便直接正面交锋亦可取胜。\n胜后收服。\n' + lossTxt;
+          judge = '判定：可实施常识削弱（' + (b.breakTier === 2 ? '可打出超额崩坏，敌方战力减半且认知彻底重构' : '常规破防削弱敌方战力 25%') + '），且即便直接正面交锋亦可取胜。\n胜后收服。\n' + lossTxt;
         } else if (b.advantage && b.diff > 0) {
           judge = '判定：正面硬拼会败，但沿优势轴削弱后可以战胜（' + (b.breakTier === 2 ? '超额崩坏深层改写' : '削弱压制') + '）。\n先沿优势轴篡改常识削弱，再决胜收服。\n' + lossTxt;
         } else if (b.advantage && b.diff === 0) {
@@ -19760,9 +20027,9 @@ Schema = (() => {
         const seatHTML = (!isSpec && source === '干员编队' && !this._replayOn())
           ? '<div style="margin:6px 0 8px;padding:7px 9px;background:rgba(255,255,255,.04);border-radius:4px;font-size:11.5px;border-left:2px solid ' + (isBase ? '#ffd25c' : (isAst ? '#5ac8ff' : 'rgba(140,175,230,.3)')) + '">'
             + '<div style="color:#9fb6d6">出战席位：'
-            + (isBase ? '<b style="color:#ffd875">当前主战（提供全队三轴底盘）</b>'
-              : (isAst ? '<b style="color:#8ef2f8">协战席已挂载（' + assists.length + '/' + cap + '）</b>'
-                : '待命中（请通过顶栏「主战干员」出战编组台配置主战/协战）')) + '</div>'
+            + (isBase ? '<b style="color:#ffd875">主战</b>'
+              : (isAst ? '<b style="color:#8ef2f8">协战（' + assists.length + '/' + cap + '）</b>'
+                : '待命')) + '</div>'
             + '</div>'
           : '';
 
@@ -19980,10 +20247,9 @@ Schema = (() => {
               : (steps === 1 ? '▸ 跃迁 +3年 (所知+1)'
                 : (steps >= 2 ? '▸ 跃迁 +3年 (已满)' : '▸ 跃迁 +3年 (免费)')));
           const shiftNote = steps !== 0
-            ? '<div class="nc-era-traits" style="color:#ffd875">盲押预约：' + (steps > 0 ? '+' : '') + (steps * 3) + '年（'
-              + (pendingCost > 0 ? ('出发结算 所知 +' + pendingCost) : '免费档 · 不增所知')
-              + ' · 越界将拒改回滚并惩罚）</div>'
-            : '<div class="nc-era-tag" style="margin-top:3px">第一档 ±3年免费，第二档 ±6年所知+1；出发后按目标真实年代判定越界</div>';
+            ? '<div class="nc-era-traits" style="color:#ffd875">已预约 ' + (steps > 0 ? '+' : '') + (steps * 3) + '年 · '
+              + (pendingCost > 0 ? ('所知 +' + pendingCost) : '免费档') + '</div>'
+            : '<div class="nc-era-tag" style="margin-top:3px">±3年 免费 · ±6年 所知+1</div>';
 
           eraBox = '<div class="nc-era-box" id="nc-era-box">'
             + '<div class="nc-era-top">'
@@ -20337,9 +20603,10 @@ Schema = (() => {
         const softEntry = knownEntry < 0;
         const needDeferredReport = !!(COMBAT_NODE_TYPES.indexOf(type) >= 0 && preset && !allCarried && !hiddenEv);
 
-        // 为本节点预抽候选奇物（战斗节点改为胜后由前端「奇物三选一」分配，不再在进门战报里塞候选 JSON）
+        // 为本节点预抽候选奇物（战斗节点改为胜后由前端「奇物三选一」分配，同时写入内存兜底数组）
         const offerTier = (type === '险路恶敌' || type === '紧急作战' || type === '诡意行商') ? 'elite' : 'normal';
         const relicOffers = rollRelicOffers(v, 3, offerTier);
+        this._v04NodeRelicOffers = relicOffers.map((r) => r.name);
 
         this._persistNodeSlice({
           active: true, status: 'event_node', nodeData: node, year, 敌方: encounter ? encounter.name : '',
@@ -20708,9 +20975,9 @@ Schema = (() => {
                 });
                 if (bt.breakTier === 2) this._grantMedal('超额崩坏大师');
                 const tierDesc = bt.breakTier === 2
-                  ? '触发了超额崩坏，深层常识重构已经生效，敌方的有效量化战力被压制到 ' + bt.eq + '，有效痴愚削减为 ' + bt.folly + '。'
+                  ? '触发了超额崩坏，深层常识重构已经生效，敌方的有效量化战力减半至 ' + bt.eq + '，有效痴愚削减为 ' + bt.folly + '。'
                   : (bt.breakTier === 1
-                    ? '触发了常规破防，植入的常识已经动摇了她的防线，敌方的有效量化战力减半至 ' + bt.eq + '。'
+                    ? '触发了常规破防，植入的常识已经动摇了她的防线，敌方的有效量化战力削弱 25% 至 ' + bt.eq + '。'
                     : '未能击穿她的抗性防线，敌方识破并抵御了这次干涉，仍保持原有的战力进行对抗。');
                 const rosterNote = rosterDirty
                   ? '另外，玩家刚才临阵调整了出战阵容，当前主战干员为<' + cleanName((vAfter['_探索进程'] || {}).$基底干员 || '') + '>'
@@ -20922,12 +21189,13 @@ Schema = (() => {
     },
 
     battle() {
-      return '<h4>三档破防与干涉栏</h4>' + this._kv([
+      return '<h4>三档破防、图鉴盲选与干涉栏</h4>' + this._kv([
         ['未击穿', '所选轴未超过敌方抗性，敌方维持原量化战力'],
-        ['常规破防', '单轴高于敌方抗性 → 敌方有效量化 ×0.5'],
-        ['超额崩坏', '单轴超出 30 点 / 三轴全压制 / 开启强袭 → 敌方有效量化 ×0.25，有效痴愚 -1'],
-        ['强袭注入', '底部战术栏消耗 10 精液，选定轴临时 +20 并直升超额崩坏'],
-      ]) + '<div class="tut-note">左上角大号数字代表当前「所知」值（所知为负时进入和平软性攻略判定）。</div>';
+        ['常规破防', '达标轴压制敌方抗性 → 敌方有效量化 ×0.75（削弱 25%）'],
+        ['超额崩坏', '单轴超出 30 点 / 三轴全压制 / 开启强袭 → 敌方有效量化 ×0.50（减半），有效痴愚 -1'],
+        ['图鉴盲选', '未解锁过图鉴的角色在敌方时隐藏三轴抗性；解锁「侵蚀」提示最弱轴，解锁「活化」或已归档则显示完整三轴与雷达红线叠图'],
+        ['自由定向', '底部选轴仅用于自由输入发言，与右侧行动选项互斥；强袭注入（10 精液，干涉轴 +20）可独立开关'],
+      ]) + '<div class="tut-note">难度 5 下常规破防需至少 2 轴优势；左上角大号数字代表当前「所知」值（负值进入软性攻略）。</div>';
     },
 
     fail() {

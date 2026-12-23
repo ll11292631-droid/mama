@@ -45,6 +45,7 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
       decay: [0.85, 0.82, 0.80, 0.78, 0.75, 0.72, 0.70][lv] || 0.80,
       promoteCost: lv >= 3 ? 4 : 3,
       layerPowPenalty: lv >= 4 ? 1 : 0,
+      needAxes: lv >= 5 ? 2 : 1,
       knownReverse: false,
       enemyQuantDelta: 0,
       enemyPollDelta: 0,
@@ -52,7 +53,7 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   };
   vm.createContext(ctx);
   vm.runInContext(
-    coreSrc + '\nthis.__API__ = { OPERATOR_TRAITS, RELIC_DB, CIPHER_DB, MEDAL_DB, CP_PAIRS, CUSTOM_RELIC_DB, CUSTOM_OPERATOR_TRAITS, getOperatorTraits, hasTrait, maxAssistSlots, maxCipherSlots, getActiveAssists, resolveTimeShift, eraRiskLabel, findActiveCpPairs, computeV04PoolAndBattle, rollRelicOffers, buildTacticalProposals, buildReadableBattleReport };',
+    coreSrc + '\nthis.__API__ = { OPERATOR_TRAITS, RELIC_DB, CIPHER_DB, MEDAL_DB, CP_PAIRS, CUSTOM_RELIC_DB, CUSTOM_OPERATOR_TRAITS, V04_OPERATOR_AXES_OVERRIDE, V04_OFFICIAL_FALLBACK_SET, getOperatorTraits, hasTrait, getEnemyIntelLevel, maxAssistSlots, maxCipherSlots, getActiveAssists, resolveTimeShift, eraRiskLabel, findActiveCpPairs, computeV04PoolAndBattle, rollRelicOffers, buildTacticalProposals, buildReadableBattleReport };',
     ctx
   );
   const api = ctx.__API__;
@@ -69,9 +70,36 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   assert.equal(missingTraits.length, 0, '以下干员缺少或不足 3 个特质标签：' + missingTraits.join('、'));
   ok(`核心内容库加载完成：奇物 ${Object.keys(api.RELIC_DB).length} 件 / 密文板 ${Object.keys(api.CIPHER_DB).length} 块 / 蚀刻章 ${Object.keys(api.MEDAL_DB).length} 枚 / CP 侧写 ${api.CP_PAIRS.length} 组 / 干员特质全覆盖 ${poolNames.length}/${poolNames.length}`);
 
-  // 1a. 人体工学长尾养护册（兼容旧名 闭环人体工学指南）+ 密文·闭环人体工学
+  // 1a. 收窄后的「长尾」（25 位皮质/鳞质/实心尾，含厄尔苏拉，剔除毛尾/羽尾/无尾血魔）+ 密文·闭环人体工学 + 新破防倍率(-25%/-50%)
+  const longTailOps = Object.keys(api.OPERATOR_TRAITS).filter((n) => api.hasTrait(n, null, '长尾'));
+  assert.equal(longTailOps.length, 25, '长尾特质应精准收窄为 25 位实心/皮质/鳞质尾干员，实得 ' + longTailOps.length);
   assert.equal(api.hasTrait('陈', null, '长尾'), true, '陈应具长尾特质');
-  assert.equal(api.hasTrait('铃兰', null, '长尾'), true, '铃兰应具长尾特质');
+  assert.equal(api.hasTrait('厄尔苏拉', null, '长尾'), true, '厄尔苏拉应具长尾特质');
+  assert.equal(api.hasTrait('妮芙', null, '长尾'), true, '妮芙(笞心魔)应具长尾特质');
+  assert.equal(api.hasTrait('铃兰', null, '长尾'), false, '铃兰(毛尾狐)不应标长尾');
+  assert.equal(api.hasTrait('华法琳', null, '长尾'), false, '华法琳(血魔无尾)不应标长尾');
+
+  // 1a0. 全 123 干员三轴重校平衡与 12 位无图角色官方全身图占位校验
+  const axKeys = Object.keys(api.V04_OPERATOR_AXES_OVERRIDE);
+  assert.equal(axKeys.length, poolNames.length, '三轴重校表应覆盖全部 ' + poolNames.length + ' 位内置池干员');
+  const avgF = axKeys.reduce((s, n) => s + api.V04_OPERATOR_AXES_OVERRIDE[n][0], 0) / axKeys.length;
+  const avgP = axKeys.reduce((s, n) => s + api.V04_OPERATOR_AXES_OVERRIDE[n][1], 0) / axKeys.length;
+  const avgR = axKeys.reduce((s, n) => s + api.V04_OPERATOR_AXES_OVERRIDE[n][2], 0) / axKeys.length;
+  assert.ok(avgF >= 48 && avgF <= 60 && avgP >= 48 && avgP <= 60 && avgR >= 48 && avgR <= 60,
+    `全池三轴均值应均衡落在 [48,60]，实得 未=${avgF.toFixed(1)} 过=${avgP.toFixed(1)} 现=${avgR.toFixed(1)}`);
+  assert.equal(api.V04_OFFICIAL_FALLBACK_SET.size, 12, '无图角色官方全身图占位集合应为 12 位');
+
+  // 1a0b. 渐进图鉴盲选（0=全盲 / 1=侵蚀弱点 / 2=活化直通全显，不依赖是否先解锁侵蚀）
+  ctx.dexRead = () => ({
+    '陈': { 立绘: { '0a': true } },
+    '塔露拉': { 立绘: { '0b': true } },
+    '阿米娅': { 立绘: { '0c': true } }, // 初始干员直接活化，未解锁 b 也必须直通 2 级
+  });
+  ctx.specFind = () => null;
+  assert.equal(api.getEnemyIntelLevel({}, {}, '陈'), 0, '仅解锁正常立绘应为 0 级全盲');
+  assert.equal(api.getEnemyIntelLevel({}, {}, '塔露拉'), 1, '解锁侵蚀立绘应为 1 级弱点提示');
+  assert.equal(api.getEnemyIntelLevel({}, {}, '阿米娅'), 2, '仅解锁活化立绘也应直通 2 级完整三轴');
+
   const baseState = {
     干员编队: {
       '阿米娅': { 状态: '活化', 已晋升: true, 协战: false, 去量化: 6, 污染: { 未来: 70, 过往: 65, 现实: 70 } },
@@ -91,9 +119,9 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   assert.equal(rTail.enemy.effPoll.现实, 25, '长尾养护册(-25) + 密文闭环(-25) 应削现实抗性至 25');
   assert.ok(rTail.scenes.some((s) => s.includes('尾羽闭环规程')), '应激活一次性密文·尾羽闭环规程');
   assert.ok(rTail.battle.breakTier === 2, '现实大幅压制应触发超额崩坏(tier=2)');
-  assert.equal(rTail.battle.eq, 2, '超额崩坏敌方有效量化应 ×0.25 (8->2)');
+  assert.equal(rTail.battle.eq, 4, '超额崩坏敌方有效量化应 ×0.50 (8->4)');
   assert.equal(rTail.battle.folly, 0, '超额崩坏敌方有效痴愚应 -1 (1->0)');
-  ok('长尾养护册(兼容别名) + 一次性密文·闭环人体工学 + 超额崩坏 ×0.25 & 痴愚 -1 验证通过');
+  ok(`长尾收窄(25人含厄尔苏拉) + 全池三轴重校(均值 ${avgF.toFixed(1)}/${avgP.toFixed(1)}/${avgR.toFixed(1)}) + 渐进盲选 + 超额崩坏 ×0.50 验证通过`);
 
   // 1a2. 盲押 3 年时序拨动判定：单点必炸 / 押早电击回滚 / 押晚溢出回滚 / 多段无损跨段
   const rEarlyLoli = api.resolveTimeShift('铃兰', 1098, -2); // 1098 - 6 = 1092 < 1097
@@ -158,7 +186,7 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   assert.ok(rCap.breakdown.finalMul <= 1.65, '终乘区必须严格封顶 ≤ 1.65，实得 ' + rCap.breakdown.finalMul);
   ok(`四区防膨胀终乘上限封顶验证通过 (finalMul=${rCap.breakdown.finalMul} ≤ 1.65)`);
 
-  // 1d. 强袭注入逆转未破防轴
+  // 1d. 强袭注入逆转未破防轴 + 难度 5 (needAxes=2) 强袭与常规破防联动
   const odTest = JSON.parse(JSON.stringify(baseState));
   odTest.收藏品 = {};
   odTest.$切片.$本场密文 = [];
@@ -166,8 +194,15 @@ console.log('=== [1/5] v0.4 核心算值、三档破防、特质与反差奇物�
   const rNoOd = api.computeV04PoolAndBattle(odTest, { chosenAxis: '现实', overdrive: false });
   const rWithOd = api.computeV04PoolAndBattle(odTest, { chosenAxis: '现实', overdrive: true });
   assert.equal(rNoOd.battle.breakTier, 0, '无强袭时现实轴应未破防');
-  assert.equal(rWithOd.battle.breakTier, 2, '开启强袭(+20)破防后应直升超额崩坏');
-  ok('强袭注入逆转未破防轴并直升超额崩坏验证通过');
+  assert.equal(rWithOd.battle.breakTier, 2, '常规难度下开启强袭(+20)破防后应直升超额崩坏');
+  assert.equal(rWithOd.battle.eq, 4, '超额崩坏敌量化应减半 (8->4)');
+
+  const d5Test = JSON.parse(JSON.stringify(odTest));
+  d5Test.$难度 = { 档位: 5, 分队: '后勤分队' };
+  const rD5Od = api.computeV04PoolAndBattle(d5Test, { chosenAxis: '现实', overdrive: true });
+  assert.equal(rD5Od.battle.breakTier, 1, '难度 5 下仅靠强袭单轴突破时应只触发常规破防(tier=1, -25%)而非直接超额');
+  assert.equal(rD5Od.battle.eq, 6, '常规破防敌量化应 ×0.75 (8->6)');
+  ok('强袭注入逆转未破防轴 + 难度 5 (needAxes=2) 强袭降档联动验证通过');
 
   // 1e. 创意工坊自定义奇物与特质接入
   api.CUSTOM_OPERATOR_TRAITS['测试干员OC'] = ['测试特质'];

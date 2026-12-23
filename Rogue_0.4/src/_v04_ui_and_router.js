@@ -108,6 +108,7 @@
     .rp-cp-top { display: flex; align-items: baseline; justify-content: center; gap: 5px; line-height: 1.15; }
     .rp-cp-mid { display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
     .rp-cp-chart { flex: 0 0 auto; line-height: 0; }
+    body:not(.ui-compact) .rp-cp-chart svg { width: 92px; height: 80px; }
     .rp-cp-l, .rp-cp-r { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
     .rp-cp-l { align-items: flex-end; }
     .rp-cp-r { align-items: flex-start; }
@@ -469,9 +470,19 @@
           bar.id = 'tactical-bar';
           area.parentNode.insertBefore(bar, area);
         }
-        // 点空白处关闭检视浮窗
+        // 点空白处关闭检视浮窗 + 右侧选项与自由定向轴双向互斥（捕获阶段监听，不受 opt-card stopPropagation 影响）
         if (!doc.body.dataset.v04ClickBound) {
           doc.body.dataset.v04ClickBound = '1';
+          doc.addEventListener('click', (e) => {
+            const t = e.target;
+            if (t && t.closest) {
+              const optCard = t.closest('#option-rail .opt-card:not([data-reward-card]):not([data-leave-card])');
+              if (optCard && this._v04ChosenAxis) {
+                this._v04ChosenAxis = '';
+                this._refreshTacticalBar();
+              }
+            }
+          }, true);
           doc.addEventListener('click', (e) => {
             const t = e.target;
             if (t && t.closest && t.closest('#ps-inspect-pop, #radar-bd-pop, .ps-slot img.ps-main, #radar-panel')) return;
@@ -509,6 +520,20 @@
       _v04RosterChangedInNode: false,  // 战斗中途调配过主战/协战 → 下轮强制附带最新实算覆盖旧报
       _v04PendingRelicNote: '',        // 玩家在战利品三选一中选完奇物后，待附带告知 AI 的说明
       _v04RewardShownKey: '',          // 本节点是否已自动弹出过一次奇物三选一
+      _v04NodeRelicOffers: [],         // 内存兜底保存本节点预抽的 3 件候选奇物，防止 MVU 缺失时无法弹窗
+
+      /** 返回敌方最低抗性轴名（用于图鉴 1 级渐进情报「弱点提示」） */
+      _weakestAxisOf(poll) {
+        const p = poll || {};
+        let best = '未来';
+        let minV = Number(p.未来);
+        if (!isFinite(minV)) minV = 999;
+        ['过往', '现实'].forEach((ax) => {
+          const val = Number(p[ax]);
+          if (isFinite(val) && val < minV) { minV = val; best = ax; }
+        });
+        return best;
+      },
 
       /** 覆写进节点数值叠加浮窗：若 message_id:-1 尚未同步 $切片 则直接回退 State.currentNodeData，彻底根治「敌方档案缺失」误报 */
       _showNodeStackOverlay() {
@@ -567,9 +592,17 @@
           if (combat && calc.enemy && calc.battle) {
             const ce = calc.enemy;
             const bt = calc.battle;
-            rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">敌方「' + this._esc(ce.name || enemyName) + '」：量化 <b>' + this._num(ce.rawQuant) + '</b> · 痴愚 <b>' + this._num(ce.effFolly) + '</b> · 抗性 <b>' + this._num(ce.effPoll.未来) + '</b>/<b>' + this._num(ce.effPoll.过往) + '</b>/<b>' + this._num(ce.effPoll.现实) + '</b></div>'); i++;
-            const adv = (bt.crushAxes && bt.crushAxes.length) ? ('超额 ' + bt.crushAxes.join('/')) : ((bt.winAxes && bt.winAxes.length) ? ('破防 ' + bt.winAxes.join('/')) : '无优势轴');
-            rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">' + this._esc(adv) + '　判定：<b>' + this._esc(bt.verdict) + '</b>（战报将于首次行动时下发）</div>'); i++;
+            const intel = getEnemyIntelLevel(this.win, v, ce.name || enemyName);
+            if (intel >= 2) {
+              rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">敌方「' + this._esc(ce.name || enemyName) + '」：量化 <b>' + this._num(ce.rawQuant) + '</b> · 痴愚 <b>' + this._num(ce.effFolly) + '</b> · 抗性 <b>' + this._num(ce.effPoll.未来) + '</b>/<b>' + this._num(ce.effPoll.过往) + '</b>/<b>' + this._num(ce.effPoll.现实) + '</b></div>'); i++;
+              const adv = (bt.crushAxes && bt.crushAxes.length) ? ('超额 ' + bt.crushAxes.join('/')) : ((bt.winAxes && bt.winAxes.length) ? ('破防 ' + bt.winAxes.join('/')) : '无优势轴');
+              rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">' + this._esc(adv) + '　判定：<b>' + this._esc(bt.verdict) + '</b></div>'); i++;
+            } else if (intel === 1) {
+              const wk = this._weakestAxisOf(ce.effPoll);
+              rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">敌方「' + this._esc(ce.name || enemyName) + '」：量化 <b>' + this._num(ce.rawQuant) + '</b> · 痴愚 <b>' + this._num(ce.effFolly) + '</b> · 弱点 <b>' + wk + '轴</b></div>'); i++;
+            } else {
+              rowsHtml.push('<div class="stack-row" style="animation-delay:' + rowDelay() + 's">敌方「' + this._esc(ce.name || enemyName) + '」：量化 <b>' + this._num(ce.rawQuant) + '</b> · 痴愚 <b>' + this._num(ce.effFolly) + '</b> · 三轴未知</div>'); i++;
+            }
           }
           el.innerHTML = '<div class="stack-box">'
             + '<div class="stack-title stack-row" style="animation-delay:.06s">进入「' + this._esc(type || '节点') + '」</div>'
@@ -583,7 +616,7 @@
         } catch (e) {}
       },
 
-      /** 当前节点是否有待领取的战利品奇物（仅作战类胜后配发） */
+      /** 当前节点是否有待领取的战利品奇物（仅作战类胜后配发；即使 $候选奇物 丢失也兜底放行） */
       _hasUnclaimedCombatReward() {
         try {
           if (State.currentStatus !== 'event_node' || this._replayOn()) return false;
@@ -594,11 +627,11 @@
           const nd = (sl.$nodeData && typeof sl.$nodeData === 'object') ? sl.$nodeData : (State.currentNodeData || {});
           const type = String(nd.type || State.nodeType || '');
           if (COMBAT_NODE_TYPES.indexOf(type) < 0 || nd.已通关) return false;
-          return Array.isArray(sl.$候选奇物) && sl.$候选奇物.length > 0;
+          return true;
         } catch (e) { return false; }
       },
 
-      /** 打开「战利品配发 · 奇物三选一」弹窗（前端直接落账，并队列告知 AI 所获奇物与效果） */
+      /** 打开「战利品配发 · 奇物三选一」弹窗（三级兜底：变量 $候选奇物 → 内存缓存 → 现场重抽） */
       _openRelicRewardModal(fromLeaveAttempt) {
         try {
           const doc = this.win && this.win.document;
@@ -607,7 +640,24 @@
           if (old) old.remove();
           const v = readVars(this.win);
           const sl = v['$切片'] || {};
-          const offers = (Array.isArray(sl.$候选奇物) ? sl.$候选奇物 : []).slice(0, 3);
+          const nd = (sl.$nodeData && typeof sl.$nodeData === 'object') ? sl.$nodeData : (State.currentNodeData || {});
+          const type = String(nd.type || State.nodeType || '');
+          let offers = (Array.isArray(sl.$候选奇物) ? sl.$候选奇物 : []).filter(Boolean).slice(0, 3);
+          if (!offers.length && Array.isArray(this._v04NodeRelicOffers) && this._v04NodeRelicOffers.length) {
+            offers = this._v04NodeRelicOffers.slice(0, 3);
+          }
+          if (!offers.length) {
+            const offerTier = (type === '险路恶敌' || type === '紧急作战') ? 'elite' : 'normal';
+            const rolled = rollRelicOffers(v, 3, offerTier);
+            offers = rolled.map((r) => r.name);
+            this._v04NodeRelicOffers = offers.slice();
+            if (offers.length) {
+              writeVars(this.win, (d) => {
+                const s = d['$切片'] = d['$切片'] || {};
+                s.$候选奇物 = offers.slice();
+              });
+            }
+          }
           if (!offers.length) {
             if (fromLeaveAttempt) this._leaveNode();
             return;
@@ -642,12 +692,12 @@
           const ov = doc.createElement('div');
           ov.id = 'v04-reward-ov';
           ov.innerHTML = '<div id="v04-reward-modal">'
-            + '<div class="dp-head"><div class="dp-head-t">◆ 战利品配发 <small>请从以下 3 件收藏品中选择 1 件入库（由系统直接分配，无需 AI 写入）</small></div>'
+            + '<div class="dp-head"><div class="dp-head-t">◆ 战利品配发 <small>择一收纳</small></div>'
             + '<button type="button" class="v04-pop-close" id="rw-x" style="font-size:18px">✕</button></div>'
             + '<div class="rw-grid ds-scroll">' + cardsHTML + '</div>'
             + '<div class="dp-foot">'
-            + '<span>领取后将在你下次发言或离开节点时自动同步告知 AI 所获物品与效果。</span>'
-            + '<button type="button" class="mini-btn gray" id="rw-skip">' + (fromLeaveAttempt ? '放弃领取并离开' : '稍后再领') + '</button>'
+            + '<span></span>'
+            + '<button type="button" class="mini-btn gray" id="rw-skip">' + (fromLeaveAttempt ? '放弃并离开' : '稍后领取') + '</button>'
             + '</div></div>';
           doc.body.appendChild(ov);
 
@@ -699,7 +749,7 @@
         this._syncHiddenFlags();
         this.refreshStats();
         this._ensureLeaveCard();
-        this._toast('已获得收藏品「' + nm + '」！（下次发言或离开节点将自动告知 AI）');
+        this._toast('已获得收藏品「' + nm + '」');
       },
 
       /** 扩展离开卡挂载：若战斗已胜利且奇物尚未领取，自动补一张「◆ 领取战利品奇物」按钮并首次自动弹出三选一 */
@@ -717,12 +767,22 @@
             const b = doc.createElement('button');
             b.className = 'opt-card v04-reward-btn';
             b.setAttribute('data-reward-card', '1');
-            b.title = '从本战配发的 3 件收藏品中选择 1 件';
+            b.title = '选择 1 件战利品收藏品';
             b.innerHTML = '◆ 领取战利品奇物（3选1）';
             b.onclick = (e) => { e.stopPropagation(); this._openRelicRewardModal(false); };
             const leaveBtn = rail.querySelector('[data-leave-card]');
             if (leaveBtn) rail.insertBefore(b, leaveBtn);
             else rail.appendChild(b);
+          }
+          // 无论由 _updateNodeLeaveGate 还是 _ensureLeaveCard 触发通关，都确保首次自动弹出三选一
+          const v = readVars(this.win);
+          const nd = ((v['$切片'] || {}).$nodeData) || State.currentNodeData || {};
+          const rKey = String(nd.节点编号 || '') + '|' + String(nd.type || '');
+          if (rKey && this._v04RewardShownKey !== rKey) {
+            this._v04RewardShownKey = rKey;
+            setTimeout(() => {
+              if (this._hasUnclaimedCombatReward()) this._openRelicRewardModal(false);
+            }, 350);
           }
         } catch (e) {}
       },
@@ -940,29 +1000,29 @@
           }).join('');
 
           modal.innerHTML = '<div class="dp-head">'
-            + '<div class="dp-head-t">◈ 出战编组台 <small>主战提供三轴底盘 · 协战按主/副轴叠加补强与战力</small></div>'
+            + '<div class="dp-head-t">◈ 出战编组台 <small>主战定底盘 · 协战供支援</small></div>'
             + '<button type="button" class="v04-pop-close" id="dp-x" style="font-size:18px">✕</button>'
             + '</div>'
             + '<div class="dp-top">'
             + '<div class="dp-box main-seat">'
-            + '<div class="dp-cap"><span>◈ 主战席（全队底盘）</span><span>去量化 ' + this._num(baseOp.去量化 || 5) + '</span></div>'
+            + '<div class="dp-cap"><span>◈ 主战席</span><span>去量化 ' + this._num(baseOp.去量化 || 5) + '</span></div>'
             + '<div class="dp-main-row">'
             + '<img src="' + this._esc(opAva(baseKey)) + '" alt="">'
             + '<div><div style="font-weight:700;font-size:14px;color:#fff">' + this._esc(cleanName(baseKey)) + '</div>'
-            + '<div style="font-size:11px;color:#b8cbe4;margin-top:2px">底盘 未' + this._num(bp.未来) + ' / 过' + this._num(bp.过往) + ' / 现' + this._num(bp.现实) + '</div></div>'
+            + '<div style="font-size:11px;color:#b8cbe4;margin-top:2px">未' + this._num(bp.未来) + ' / 过' + this._num(bp.过往) + ' / 现' + this._num(bp.现实) + '</div></div>'
             + '</div></div>'
             + '<div class="dp-box ast-seat">'
             + '<div class="dp-cap"><span>★ 协战席</span><span>' + assists.length + ' / ' + cap + '</span></div>'
             + '<div class="dp-ast-slots">' + astChips + emptySlots + '</div>'
             + '</div>'
             + '<div class="dp-box">'
-            + '<div class="dp-cap"><span>◆ 当前长期总池</span><span>实时预览</span></div>'
+            + '<div class="dp-cap"><span>◆ 长期总池</span><span>实时</span></div>'
             + '<div class="dp-stat-line"><span>有效去量化</span><b>' + this._num(calc.deq) + '</b></div>'
             + '<div class="dp-stat-line"><span style="white-space:nowrap">未 / 过 / 现</span><b style="white-space:nowrap">' + this._num(calc.longAxes.未来) + ' / ' + this._num(calc.longAxes.过往) + ' / ' + this._num(calc.longAxes.现实) + '</b></div>'
             + '</div></div>'
             + '<div class="dp-grid ds-scroll">' + cards + '</div>'
             + '<div class="dp-foot">'
-            + '<span>提示：作战节点一旦开打将锁死出战席位；如需晋升活化请前往「干员编队」。</span>'
+            + '<span></span>'
             + '<button type="button" class="mini-btn gold" id="dp-done">完成编组</button>'
             + '</div>';
 
@@ -1105,35 +1165,56 @@
         if (side === 'enemy' && calc.enemy) {
           const ce = calc.enemy;
           const bt = calc.battle;
+          const intel = getEnemyIntelLevel(this.win, v, ce.name || roleKey);
           bodyHTML += '<div class="v04-stat-row">'
-            + '<span>有效量化 <b>' + this._num(ce.effQuant) + '</b>'
-            + (ce.effQuant !== ce.rawQuant ? ' <small style="color:#9ab0cf">(原 ' + this._num(ce.rawQuant) + ')</small>' : '') + '</span>'
-            + '<span>痴愚护盾 <b>' + this._num(ce.effFolly) + '</b>'
-            + (ce.effFolly !== ce.rawFolly ? ' <small style="color:#9ab0cf">(原 ' + this._num(ce.rawFolly) + ')</small>' : '') + '</span>'
+            + '<span>量化 <b>' + this._num(intel >= 2 ? ce.effQuant : ce.rawQuant) + '</b>'
+            + (intel >= 2 && ce.effQuant !== ce.rawQuant ? ' <small style="color:#9ab0cf">(原 ' + this._num(ce.rawQuant) + ')</small>' : '') + '</span>'
+            + '<span>痴愚 <b>' + this._num(intel >= 2 ? ce.effFolly : ce.rawFolly) + '</b>'
+            + (intel >= 2 && ce.effFolly !== ce.rawFolly ? ' <small style="color:#9ab0cf">(原 ' + this._num(ce.rawFolly) + ')</small>' : '') + '</span>'
             + '</div>';
-          ['未来', '过往', '现实'].forEach((ax) => {
-            const ev = ce.effPoll[ax];
-            const rv = ce.rawPoll[ax];
-            const myV = calc.nodeAxes[ax];
-            const dl = Math.round((myV - ev) * 10) / 10;
-            const isCrush = dl >= 30;
-            const isWin = dl >= 0;
-            const stCls = isCrush ? 'crush' : (isWin ? 'win' : '');
-            const stTxt = isCrush ? ('超额 +' + dl) : (isWin ? ('优势 +' + dl) : ('差 ' + dl));
-            const pct = Math.max(4, Math.min(100, Math.round(ev)));
-            bodyHTML += '<div class="v04-ax-row">'
-              + '<span>' + ax + '</span>'
-              + '<div class="v04-ax-bar enemy"><i style="width:' + pct + '%"></i></div>'
-              + '<span class="v04-ax-st ' + stCls + '">' + this._num(ev)
-              + (ev !== rv ? '(' + (ev - rv) + ')' : '') + ' · ' + stTxt + '</span>'
-              + '</div>';
-          });
-          if (ce.notes && ce.notes.length) {
-            bodyHTML += '<div style="font-size:10.5px;color:#8ef2f8;margin-top:4px">▸ ' + this._esc(ce.notes.join(' ｜ ')) + '</div>';
-          }
-          if (bt) {
-            const tierName = bt.breakTier === 2 ? '超额崩坏 (敌量化×0.25 · 痴愚-1)' : (bt.breakTier === 1 ? '常规破防 (敌量化×0.5)' : '硬碰硬 (未破防)');
-            bodyHTML += '<div style="font-size:11px;color:#ffd875;margin-top:4px">当前态势：' + tierName + ' → <b>' + bt.verdict + '</b></div>';
+          if (intel >= 2) {
+            ['未来', '过往', '现实'].forEach((ax) => {
+              const ev = ce.effPoll[ax];
+              const rv = ce.rawPoll[ax];
+              const myV = calc.nodeAxes[ax];
+              const dl = Math.round((myV - ev) * 10) / 10;
+              const isCrush = dl >= 30;
+              const isWin = dl >= 0;
+              const stCls = isCrush ? 'crush' : (isWin ? 'win' : '');
+              const stTxt = isCrush ? ('超额 +' + dl) : (isWin ? ('优势 +' + dl) : ('差 ' + dl));
+              const pct = Math.max(4, Math.min(100, Math.round(ev)));
+              bodyHTML += '<div class="v04-ax-row">'
+                + '<span>' + ax + '</span>'
+                + '<div class="v04-ax-bar enemy"><i style="width:' + pct + '%"></i></div>'
+                + '<span class="v04-ax-st ' + stCls + '">' + this._num(ev)
+                + (ev !== rv ? '(' + (ev - rv) + ')' : '') + ' · ' + stTxt + '</span>'
+                + '</div>';
+            });
+            if (ce.notes && ce.notes.length) {
+              bodyHTML += '<div style="font-size:10.5px;color:#8ef2f8;margin-top:4px">▸ ' + this._esc(ce.notes.join(' ｜ ')) + '</div>';
+            }
+            if (bt) {
+              const tierName = bt.breakTier === 2 ? '超额崩坏 (-50% · 痴愚-1)' : (bt.breakTier === 1 ? '常规破防 (-25%)' : '未破防');
+              bodyHTML += '<div style="font-size:11px;color:#ffd875;margin-top:4px">态势：' + tierName + ' → <b>' + bt.verdict + '</b></div>';
+            }
+          } else if (intel === 1) {
+            const wk = this._weakestAxisOf(ce.effPoll);
+            ['未来', '过往', '现实'].forEach((ax) => {
+              const isWk = ax === wk;
+              bodyHTML += '<div class="v04-ax-row">'
+                + '<span>' + ax + '</span>'
+                + '<div class="v04-ax-bar enemy"><i style="width:' + (isWk ? 24 : 50) + '%;opacity:.35"></i></div>'
+                + '<span class="v04-ax-st ' + (isWk ? 'win' : '') + '">' + (isWk ? '✦ 弱点' : '???') + '</span>'
+                + '</div>';
+            });
+          } else {
+            ['未来', '过往', '现实'].forEach((ax) => {
+              bodyHTML += '<div class="v04-ax-row">'
+                + '<span>' + ax + '</span>'
+                + '<div class="v04-ax-bar enemy"><i style="width:0%"></i></div>'
+                + '<span class="v04-ax-st">???</span>'
+                + '</div>';
+            });
           }
         } else {
           const p = op.污染 || { 未来: 50, 过往: 50, 现实: 50 };
@@ -1329,8 +1410,7 @@
         pop.className = 'v04-pop';
         pop.dataset.pinned = togglePin ? '1' : '0';
         pop.innerHTML = '<div class="v04-pop-head">'
-          + '<div class="v04-pop-title"><div class="v04-pop-nm">三轴与战力构成</div>'
-          + '<div class="v04-pop-sub"><span>底盘加算 → 层沉淀 → 奇物乘底盘 → 终乘</span></div></div>'
+          + '<div class="v04-pop-title"><div class="v04-pop-nm">三轴与战力构成</div></div>'
           + '<button type="button" class="v04-pop-close">✕</button></div>'
           + '<table class="v04-bd-tbl"><thead><tr><th>构成项</th><th>未来</th><th>过往</th><th>现实</th></tr></thead><tbody>'
           + rows + '</tbody></table>'
@@ -1353,7 +1433,40 @@
         } catch (e) {}
       },
 
-      /** 升级版三轴雷达 HTML：桌面端同样使用零重叠排版，战斗时叠加敌方「实效抗性」红线并保持与战术条完全同源 */
+      /** 同比例三轴雷达 SVG（我方蓝三角 + 敌方红三角共享 scaleMax，避免破百时缩放失真） */
+      _radarChartSVG(pollArr, enemyArr) {
+        const CX = 60, CY = 64, R = 38;
+        const vals = [Number(pollArr && pollArr[0]) || 0, Number(pollArr && pollArr[1]) || 0, Number(pollArr && pollArr[2]) || 0];
+        const hasE = Array.isArray(enemyArr) && enemyArr.length === 3;
+        const evals = hasE ? [Number(enemyArr[0]) || 0, Number(enemyArr[1]) || 0, Number(enemyArr[2]) || 0] : [0, 0, 0];
+        const scaleMax = Math.max(100, vals[0], vals[1], vals[2], evals[0], evals[1], evals[2]);
+        const px = (i, r) => {
+          const a = Math.PI / 2 + i * 2 * Math.PI / 3;
+          return (CX + Math.cos(a) * r).toFixed(1) + ',' + (CY - Math.sin(a) * r).toFixed(1);
+        };
+        const ring = (r) => [0, 1, 2].map((i) => px(i, r)).join(' ');
+        const data = [0, 1, 2].map((i) => px(i, R * vals[i] / scaleMax)).join(' ');
+        let enemyPoly = '';
+        if (hasE) {
+          const edata = [0, 1, 2].map((i) => px(i, R * evals[i] / scaleMax)).join(' ');
+          enemyPoly = '<polygon points="' + edata + '" fill="rgba(255,92,92,.18)" stroke="#ff6a6a" stroke-width="1.6"/>';
+        }
+        const BW = R * 2 * Math.cos(Math.PI / 6);
+        const BH = R * 1.5;
+        const X0 = Math.round(CX - BW / 2) - 1;
+        const Y0 = Math.round(CY - R) - 1;
+        const W = Math.round(BW) + 2;
+        const H = Math.round(BH) + 2;
+        return '<svg width="' + W + '" height="' + H + '" viewBox="' + X0 + ' ' + Y0 + ' ' + W + ' ' + H + '"'
+          + ' preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">'
+          + '<polygon points="' + ring(R) + '" fill="none" stroke="#3a3f4a"/>'
+          + '<polygon points="' + ring(R / 2) + '" fill="none" stroke="#2a2e38"/>'
+          + enemyPoly
+          + '<polygon points="' + data + '" fill="rgba(122,200,255,.22)" stroke="#7ac8ff" stroke-width="1.6"/>'
+          + '</svg>';
+      },
+
+      /** 升级版三轴雷达 HTML：按渐进图鉴情报同步敌方红三角叠图与盲选隐藏 */
       _radarPanelHTML() {
         const v = readVars(this.win);
         const inNode = State.currentStatus === 'event_node';
@@ -1368,19 +1481,24 @@
         let enemyArr = null;
         let enemyTxt = '';
         if (inNode && calc.enemy) {
+          const intel = getEnemyIntelLevel(this.win, v, calc.enemy.name);
           const ep = calc.enemy.effPoll;
           const rp = calc.enemy.rawPoll;
-          enemyArr = [ep.未来, ep.过往, ep.现实];
-          const fmtE = (k) => (ep[k] < rp[k]
-            ? ('<b style="color:#7ef0c8">' + this._num(ep[k]) + '↓</b>')
-            : this._num(ep[k]));
-          enemyTxt = '<div class="rp-enemy">敌抗 ' + fmtE('未来') + ' / ' + fmtE('过往') + ' / ' + fmtE('现实') + '</div>';
+          if (intel >= 2) {
+            enemyArr = [ep.未来, ep.过往, ep.现实];
+            const fmtE = (k) => (ep[k] < rp[k]
+              ? ('<b style="color:#7ef0c8">' + this._num(ep[k]) + '↓</b>')
+              : this._num(ep[k]));
+            enemyTxt = '<div class="rp-enemy">敌抗 ' + fmtE('未来') + ' / ' + fmtE('过往') + ' / ' + fmtE('现实') + '</div>';
+          } else if (intel === 1) {
+            enemyTxt = '<div class="rp-enemy">弱点：<b>' + this._weakestAxisOf(ep) + '轴</b></div>';
+          } else {
+            enemyTxt = '<div class="rp-enemy" style="color:#859ab8">敌抗 未知</div>';
+          }
         }
 
         const compact = this.body.classList.contains('ui-compact');
         const three = [axes.未来, axes.过往, axes.现实];
-        const chartW = compact ? 62 : 108;
-        const chartH = compact ? 54 : 88;
         const radarBlock = '<div class="rp-cp" style="' + (compact ? '' : 'width:100%;margin-top:2px') + '">'
           + '<div class="rp-cp-top" style="' + (compact ? '' : 'gap:5px;margin-bottom:2px') + '">'
           + '<i style="' + (compact ? '' : 'font-style:normal;color:#9fe3ff;font-size:11px') + '">未来</i>'
@@ -1388,7 +1506,7 @@
           + '<div class="rp-cp-mid" style="' + (compact ? '' : 'gap:4px') + '">'
           + '<span class="rp-cp-l"><i style="' + (compact ? '' : 'font-style:normal;color:#9fe3ff;font-size:10.5px') + '">过往</i>'
           + '<b style="' + (compact ? '' : 'color:#fff;font-size:11.5px') + '">' + this._num(three[1]) + '</b></span>'
-          + '<span class="rp-cp-chart" style="flex:0 0 auto;line-height:0">' + this._radarChartSVG(three, chartW, chartH, enemyArr) + '</span>'
+          + '<span class="rp-cp-chart" style="flex:0 0 auto;line-height:0">' + this._radarChartSVG(three, enemyArr) + '</span>'
           + '<span class="rp-cp-r"><i style="' + (compact ? '' : 'font-style:normal;color:#9fe3ff;font-size:10.5px') + '">现实</i>'
           + '<b style="' + (compact ? '' : 'color:#fff;font-size:11.5px') + '">' + this._num(three[2]) + '</b></span>'
           + '</div></div>';
@@ -1461,6 +1579,9 @@
 
           const calc = computeV04PoolAndBattle(v, {});
           const bt = calc.battle;
+          const enemyNm = String((calc.enemy && calc.enemy.name) || ni.$当前敌方 || '');
+          const intel = getEnemyIntelLevel(this.win, v, enemyNm);
+          const wkAx = (intel === 1 && calc.enemy) ? this._weakestAxisOf(calc.enemy.effPoll) : '';
           const money = Number((v['玩家资源'] || {}).精液) || 0;
           const axes = ['过往', '现实', '未来'];
           let bestAx = '现实';
@@ -1470,16 +1591,23 @@
             if (d > bestD) { bestD = d; bestAx = k; }
             const locked = this._v04ChosenAxis === k;
             let cls = 'tb-pill' + (locked ? ' active' : '');
-            let badge = (d >= 0 ? ('+' + d) : String(d));
-            if (bt && bt.crushAxes.indexOf(k) >= 0) { cls += ' crush'; badge += ' ★★崩坏'; }
-            else if (bt && bt.winAxes.indexOf(k) >= 0) { cls += ' win'; badge += ' ★破防'; }
-            return '<button type="button" class="' + cls + '" data-ax="' + k + '" title="点击可为自由发言锁定〔' + k + '轴〕；未锁定时点右侧选项自动匹配">'
-              + k + ' <i>' + badge + '</i></button>';
+            let badgeHtml = '';
+            if (intel >= 2) {
+              let badge = (d >= 0 ? ('+' + d) : String(d));
+              if (bt && bt.crushAxes.indexOf(k) >= 0) { cls += ' crush'; badge += ' ★★崩坏'; }
+              else if (bt && bt.winAxes.indexOf(k) >= 0) { cls += ' win'; badge += ' ★破防'; }
+              badgeHtml = ' <i>' + badge + '</i>';
+            } else if (intel === 1 && k === wkAx) {
+              cls += ' win';
+              badgeHtml = ' <i>✦弱点</i>';
+            }
+            return '<button type="button" class="' + cls + '" data-ax="' + k + '" title="自由定向：' + k + '轴">'
+              + k + badgeHtml + '</button>';
           }).join('');
 
-          // 预测开启强袭是否能扭转战局（新手策略提示）
+          // 仅在 2 级完整情报下提示“强袭可逆转”，避免 0/1 级盲选泄密
           let canClutch = false;
-          if (bt && money >= 10 && (bt.diff <= 0 || bt.breakTier < 2)) {
+          if (intel >= 2 && bt && money >= 10 && (bt.diff <= 0 || bt.breakTier < 2)) {
             const odSim = computeV04PoolAndBattle(v, { chosenAxis: this._v04ChosenAxis || bestAx, overdrive: true });
             if (odSim.battle && ((bt.diff <= 0 && odSim.battle.diff > 0) || (bt.breakTier === 0 && odSim.battle.breakTier >= 1))) {
               canClutch = true;
@@ -1489,19 +1617,25 @@
           const odOn = !!this._v04Overdrive && money >= 10;
           if (this._v04Overdrive && money < 10) this._v04Overdrive = false;
           const odLabel = odOn
-            ? '⚡ 强袭已就绪 (-10精液)'
+            ? '⚡ 强袭就绪 (-10精液)'
             : (canClutch ? '⚡ 强袭可逆转 (10精液)' : '⚡ 强袭注入 (10精液)');
           const odBtn = '<button type="button" class="tb-pill overdrive' + (odOn ? ' active' : (canClutch ? ' can-clutch' : '')) + '" id="tb-od"'
-            + ' title="消耗 10 精液：本次干涉轴临时 +20，击穿时直升超额崩坏（敌量化×0.25，痴愚-1）">'
+            + ' title="消耗 10 精液：本次干涉轴 +20">'
             + odLabel + '</button>';
 
-          const capTxt = this._v04ChosenAxis ? ('自由定向:' + this._v04ChosenAxis) : '三轴压制';
+          const capTxt = this._v04ChosenAxis ? ('自由定向:' + this._v04ChosenAxis) : '自由定向';
           bar.innerHTML = '<span class="tb-cap">' + capTxt + '</span>' + pills + odBtn;
           bar.querySelectorAll('[data-ax]').forEach((b) => {
             b.onclick = (e) => {
               e.stopPropagation();
               const k = b.dataset.ax || '';
               this._v04ChosenAxis = (this._v04ChosenAxis === k) ? '' : k;
+              // 双向互斥：选中自由定向轴时，自动取消右侧已展开的特定选项
+              if (this._v04ChosenAxis) {
+                try {
+                  doc.querySelectorAll('#option-rail .opt-card.expanded').forEach((c) => c.classList.remove('expanded'));
+                } catch (err) {}
+              }
               this._refreshTacticalBar();
             };
           });
@@ -1629,7 +1763,7 @@
         let judge = '';
         const dDirect = Number(b.directDiff != null ? b.directDiff : b.diff) || 0;
         if (b.advantage && dDirect > 0) {
-          judge = '判定：可实施常识削弱（' + (b.breakTier === 2 ? '可打出超额崩坏，令其认知彻底重构' : '常规削弱战力减半') + '），且即便直接正面交锋亦可取胜。\n胜后收服。\n' + lossTxt;
+          judge = '判定：可实施常识削弱（' + (b.breakTier === 2 ? '可打出超额崩坏，敌方战力减半且认知彻底重构' : '常规破防削弱敌方战力 25%') + '），且即便直接正面交锋亦可取胜。\n胜后收服。\n' + lossTxt;
         } else if (b.advantage && b.diff > 0) {
           judge = '判定：正面硬拼会败，但沿优势轴削弱后可以战胜（' + (b.breakTier === 2 ? '超额崩坏深层改写' : '削弱压制') + '）。\n先沿优势轴篡改常识削弱，再决胜收服。\n' + lossTxt;
         } else if (b.advantage && b.diff === 0) {
@@ -1936,9 +2070,9 @@
         const seatHTML = (!isSpec && source === '干员编队' && !this._replayOn())
           ? '<div style="margin:6px 0 8px;padding:7px 9px;background:rgba(255,255,255,.04);border-radius:4px;font-size:11.5px;border-left:2px solid ' + (isBase ? '#ffd25c' : (isAst ? '#5ac8ff' : 'rgba(140,175,230,.3)')) + '">'
             + '<div style="color:#9fb6d6">出战席位：'
-            + (isBase ? '<b style="color:#ffd875">当前主战（提供全队三轴底盘）</b>'
-              : (isAst ? '<b style="color:#8ef2f8">协战席已挂载（' + assists.length + '/' + cap + '）</b>'
-                : '待命中（请通过顶栏「主战干员」出战编组台配置主战/协战）')) + '</div>'
+            + (isBase ? '<b style="color:#ffd875">主战</b>'
+              : (isAst ? '<b style="color:#8ef2f8">协战（' + assists.length + '/' + cap + '）</b>'
+                : '待命')) + '</div>'
             + '</div>'
           : '';
 
@@ -2156,10 +2290,9 @@
               : (steps === 1 ? '▸ 跃迁 +3年 (所知+1)'
                 : (steps >= 2 ? '▸ 跃迁 +3年 (已满)' : '▸ 跃迁 +3年 (免费)')));
           const shiftNote = steps !== 0
-            ? '<div class="nc-era-traits" style="color:#ffd875">盲押预约：' + (steps > 0 ? '+' : '') + (steps * 3) + '年（'
-              + (pendingCost > 0 ? ('出发结算 所知 +' + pendingCost) : '免费档 · 不增所知')
-              + ' · 越界将拒改回滚并惩罚）</div>'
-            : '<div class="nc-era-tag" style="margin-top:3px">第一档 ±3年免费，第二档 ±6年所知+1；出发后按目标真实年代判定越界</div>';
+            ? '<div class="nc-era-traits" style="color:#ffd875">已预约 ' + (steps > 0 ? '+' : '') + (steps * 3) + '年 · '
+              + (pendingCost > 0 ? ('所知 +' + pendingCost) : '免费档') + '</div>'
+            : '<div class="nc-era-tag" style="margin-top:3px">±3年 免费 · ±6年 所知+1</div>';
 
           eraBox = '<div class="nc-era-box" id="nc-era-box">'
             + '<div class="nc-era-top">'
@@ -2513,9 +2646,10 @@
         const softEntry = knownEntry < 0;
         const needDeferredReport = !!(COMBAT_NODE_TYPES.indexOf(type) >= 0 && preset && !allCarried && !hiddenEv);
 
-        // 为本节点预抽候选奇物（战斗节点改为胜后由前端「奇物三选一」分配，不再在进门战报里塞候选 JSON）
+        // 为本节点预抽候选奇物（战斗节点改为胜后由前端「奇物三选一」分配，同时写入内存兜底数组）
         const offerTier = (type === '险路恶敌' || type === '紧急作战' || type === '诡意行商') ? 'elite' : 'normal';
         const relicOffers = rollRelicOffers(v, 3, offerTier);
+        this._v04NodeRelicOffers = relicOffers.map((r) => r.name);
 
         this._persistNodeSlice({
           active: true, status: 'event_node', nodeData: node, year, 敌方: encounter ? encounter.name : '',
@@ -2884,9 +3018,9 @@
                 });
                 if (bt.breakTier === 2) this._grantMedal('超额崩坏大师');
                 const tierDesc = bt.breakTier === 2
-                  ? '触发了超额崩坏，深层常识重构已经生效，敌方的有效量化战力被压制到 ' + bt.eq + '，有效痴愚削减为 ' + bt.folly + '。'
+                  ? '触发了超额崩坏，深层常识重构已经生效，敌方的有效量化战力减半至 ' + bt.eq + '，有效痴愚削减为 ' + bt.folly + '。'
                   : (bt.breakTier === 1
-                    ? '触发了常规破防，植入的常识已经动摇了她的防线，敌方的有效量化战力减半至 ' + bt.eq + '。'
+                    ? '触发了常规破防，植入的常识已经动摇了她的防线，敌方的有效量化战力削弱 25% 至 ' + bt.eq + '。'
                     : '未能击穿她的抗性防线，敌方识破并抵御了这次干涉，仍保持原有的战力进行对抗。');
                 const rosterNote = rosterDirty
                   ? '另外，玩家刚才临阵调整了出战阵容，当前主战干员为<' + cleanName((vAfter['_探索进程'] || {}).$基底干员 || '') + '>'

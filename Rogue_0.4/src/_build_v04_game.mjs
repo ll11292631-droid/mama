@@ -116,6 +116,26 @@ repOnce(
   '③ SQUADS 五大分队全员启用'
 );
 
+// 3.5 无图 12 位角色官方全身立绘占位：沿用 OFFICIAL_BODY_SCALE(1.4x) 下半身出屏比例，同时按 0a/0b/0c 三种图独立记图鉴
+repOnce(
+  `    return {
+      url: usedSuffix ? e[usedSuffix] : '', base: base, bucket: usedBucket, suffix: usedSuffix,
+      official: false, size: _portraitSizeOf(base),
+    };`,
+  `    const isFallbackOff = (typeof V04_OFFICIAL_FALLBACK_SET !== 'undefined' && V04_OFFICIAL_FALLBACK_SET.has(base));
+    return {
+      url: usedSuffix ? e[usedSuffix] : '', base: base, bucket: usedBucket, suffix: usedSuffix,
+      official: isFallbackOff, allowDex: isFallbackOff, size: _portraitSizeOf(base),
+    };`,
+  '③b _portraitResolve 12 位官方全身占位走 1.4x 比例并保留三阶段图鉴'
+);
+
+repOnce(
+  `    if (r.url && r.base && r.suffix && !r.official) { try { Dex.mark(win, r.base, r.bucket, r.suffix); } catch (e) {} }`,
+  `    if (r.url && r.base && r.suffix && (!r.official || r.allowDex)) { try { Dex.mark(win, r.base, r.bucket, r.suffix); } catch (e) {} }`,
+  '③c _portraitShow 允许 12 位官方全身占位解锁 0a/0b/0c 图鉴'
+);
+
 // 4. 在 rebuildAllDerived() 后注入 _v04_core_data.js，并在创意工坊 applyCustomPool 中合入自定义特质与奇物
 repOnce(
   `  rebuildAllDerived();`,

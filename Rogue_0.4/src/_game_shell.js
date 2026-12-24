@@ -1216,7 +1216,7 @@ Schema = (() => {
       "0": { "a": "https://cb.wss.moe/zbw47u.webp", "b": "https://cb.wss.moe/1salcb.webp", "c": "https://cb.wss.moe/g0luj4.webp" }
     },
     "初雪": {
-      "0": { "a": "https://cb.wss.moe/4g0twq.webp", "b": "https://cb.wss.moe/ia880q.webp", "c": "https://cb.wss.moe/2zpqda.webp" }
+      "0": { "a": "https://cb.wss.moe/4g0twq.webp", "b": "https://cb.wss.moe/2zpqda.webp", "c": "https://cb.wss.moe/ia880q.webp" }
     },
     "刺玫": {
       "0": { "a": "https://cb.wss.moe/1art81.webp", "b": "https://cb.wss.moe/dwp2rv.webp", "c": "https://cb.wss.moe/wro1i2.webp" }
@@ -2321,6 +2321,11 @@ Schema = (() => {
   function _portraitShow(nameKey, vars, win) {
     const r = _portraitResolve(nameKey, vars);
     if (r.url && r.base && r.suffix && (!r.official || r.allowDex)) { try { Dex.mark(win, r.base, r.bucket, r.suffix); } catch (e) {} }
+    const alternate = resolveV04NoBhUrl(win, r);
+    if (alternate && alternate !== r.url) {
+      r.fallbackUrl = r.url;
+      r.url = alternate;
+    }
     return r;
   }
 
@@ -2672,7 +2677,7 @@ Schema = (() => {
         const url = res.url;
         if (!url) { this.litKey = ''; this.render(); return; }   // 没图 → 不入台（需求6）+ 全暗
         const entry = {
-          key: nameKey, url,
+          key: nameKey, url, fallbackUrl: res.fallbackUrl || "",
           large: res.size === 'large', small: res.size === 'small',
           official: !!res.official,       // 官方初始全身立绘：1.4 倍画幅 + 腿脚出框（见 _setSlot / CSS）
         };
@@ -2722,7 +2727,7 @@ Schema = (() => {
           // 没图 / 图链没变（含"官方/自定义"身份没变）→ 保持原样
           if (!url || (url === s.url && !!res.official === !!s.official)) return s;
           dirty.push(i);
-          return { key: s.key, url, large: res.size === 'large', small: res.size === 'small', official: !!res.official };
+          return { key: s.key, url, fallbackUrl: res.fallbackUrl || "", large: res.size === 'large', small: res.size === 'small', official: !!res.official };
         });
         if (!dirty.length) return;
         // 只把"真的换了图"的槽位的缓存 key 作废 → 下一次 _setSlot 会重写 src 并重新接线 fit
@@ -2781,7 +2786,7 @@ Schema = (() => {
         slotEl._psKey = key;
         if (img) {
           img.removeAttribute('src');
-          img.onload = null;                       // 换人先摘旧回调
+          img.onerror = img.onload = null;         // 换人先摘旧回调
           img.style.width = '';                    // 复位测量（回到 CSS 铺满槽位盒）
           img.style.height = '';
           img.style.objectFit = 'contain';
@@ -2798,6 +2803,11 @@ Schema = (() => {
             // 图挂了（官方改了 id / 那个角色没出全身立绘 / 玩家填错链）→ 这一槽当"无图"，别留破图框
             img.onerror = () => {
               try {
+                if (entry.fallbackUrl && img.getAttribute('src') === entry.url) {
+                  img.src = entry.fallbackUrl;
+                  if (sh) sh.src = entry.fallbackUrl;
+                  return;
+                }
                 img.removeAttribute('src');
                 if (sh) sh.removeAttribute('src');
                 slotEl.classList.remove('on');
@@ -6372,13 +6382,13 @@ Schema = (() => {
     #bg-stage.cg-real::after { transition: opacity .85s ease; }
     #node-stage.cg-nodim::after,
     #bg-stage.cg-nodim::after { opacity: 0; }
-    /* ===== 看画工具（换CG / 看图 / 立绘开关）=====
+    /* ===== 看画工具（换CG / 看图 / 对话框 / 立绘 / 侵蚀版本）=====
        **定位口径（作者要求）**：跟「角色名牌」共用同一套定位 —— 不写死像素，而是挂在
        #gal-box 的 --gal-name-x（= 名牌的 left）上：工具条**右缘 = 名牌左缘 - 8px**，
        宽度随内容、**向左生长**，所以永远紧贴在名牌左边，也不会压到名牌。
-       ⚠ 名牌在桌面档 left=132px、紧凑档 left=96px（都是让开头像列的口径），工具条跟着一起动。
+       桌面和紧凑档均为四枚图标及侵蚀版本按钮留足位置。
        图标全部内联 SVG（作者要求不用 emoji）：旋转箭头 / 眼睛加斜杠 / 胸像加斜杠。 */
-    #gal-box { --gal-name-x: 132px; --gal-tool: 26px; --gal-tool-gap: 6px; }
+    #gal-box { --gal-name-x: 198px; --gal-tool: 26px; --gal-tool-gap: 6px; }
     #gal-cg-tools { position: absolute; left: auto; top: -16px;
       right: calc(100% - var(--gal-name-x) + 8px); z-index: 4;
       display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: var(--gal-tool-gap);
@@ -6389,6 +6399,10 @@ Schema = (() => {
       color: #d7dfeb; background: rgba(14,17,23,.68); border: 1px solid rgba(150,170,210,.32);
       backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); opacity: .84;
       transition: opacity .18s ease, color .18s ease, border-color .18s ease, background .18s ease; }
+    #gal-cg-tools #gal-nobh-toggle { width: 44px; font-size: 11px; white-space: nowrap; }
+    /* 保留测量尺寸和原页，工具条仍可点，避免舞台重排。 */
+    body.gal-dialog-hidden #gal-box { visibility: hidden; pointer-events: none; }
+    body.gal-dialog-hidden:not(.cg-only) #gal-cg-tools { visibility: visible; pointer-events: auto; }
     #gal-cg-tools button > svg { width: 62%; height: 62%; display: block; }
     #gal-cg-tools button:hover { opacity: 1; color: #f2f6ff; border-color: rgba(150,170,210,.6); background: rgba(22,26,34,.82); }
     #gal-cg-tools button:active { transform: translateY(1px); }
@@ -6402,7 +6416,7 @@ Schema = (() => {
     /* 紧凑档（窄屏）：工具图标与间距一起缩，名牌左移一点给它们腾出位置。
        口径不变：工具条仍在名牌左边；22px × 3 + 3px × 2 = 72px，落在 90px 的留白里，
        既不压名牌、也不会顶出屏幕左缘（左缘 ≈ 18px）。 */
-    body.ui-compact #gal-box { --gal-name-x: 96px; --gal-tool: 22px; --gal-tool-gap: 3px; }
+    body.ui-compact #gal-box { --gal-name-x: 158px; --gal-tool: 22px; --gal-tool-gap: 3px; }
     body.ui-compact #gal-cg-tools { top: -12px; right: calc(100% - var(--gal-name-x) + 6px); }
     /* ===== 只看 CG（body.cg-only）=====
        临时态：把所有界面层收起、撤掉 CG 的减暗，只留舞台层铺满屏。
@@ -7692,6 +7706,9 @@ Schema = (() => {
                 <button id="gal-cg-only" type="button" title="隐藏界面，只看 CG（点击屏幕任意处退出）" aria-label="只看 CG">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 12S6 5.8 12 5.8 21.8 12 21.8 12 18 18.2 12 18.2 2.2 12 2.2 12z"/><circle cx="12" cy="12" r="2.7"/><path d="M3.4 3.4l17.2 17.2"/></svg>
                 </button>
+                <button id="gal-dialog-toggle" type="button" title="仅隐藏对话框" aria-label="仅隐藏对话框" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h11a2 2 0 0 1 2 2v10M16 18H9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M3 2l18 20"/></svg>
+                </button>
                 <button id="gal-portrait-toggle" type="button" title="隐藏立绘（只影响立绘，其它照旧）" aria-label="立绘开关">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.1" r="3.1"/><rect x="6.3" y="13.1" width="11.4" height="7.1" rx="1.7"/><path d="M3.6 3.6l16.8 16.8"/></svg>
                 </button>
@@ -7827,7 +7844,7 @@ Schema = (() => {
       // 看画工具（聊天框左上角、头像框上面）：
       //   · 换CG —— 在**她已解锁的、同一年龄档**的 CG 里换下一张（图鉴里没有的不给看）
       //   · 看图 —— 临时收起全部界面 + 撤掉减暗，只留 CG 铺满；Esc / 右上 ✕ 退出
-      // ⚠ 两个按钮都在 #gal-box 里，而 #gal-box 整块是"点一下翻页"的热区 →
+      // ⚠ 看画按钮都在 #gal-box 里，而 #gal-box 整块是"点一下翻页"的热区 →
       //   必须 stopPropagation，否则按一下按钮会顺带翻页。
       const cgTools = this.win.document.getElementById('gal-cg-tools');
       if (cgTools) cgTools.addEventListener('click', (ev) => { try { ev.stopPropagation(); } catch (e) {} });
@@ -7837,6 +7854,15 @@ Schema = (() => {
       if (cgOnly) cgOnly.onclick = (ev) => { try { ev.stopPropagation(); } catch (e) {} try { this._toggleCgOnly(); } catch (e) {} };
       // 立绘开关：**只**隐藏立绘同台层（CG / UI / 对话框照旧），且只有再点它才会回来。
       // 状态记进 uiPref（聊天作用域）→ 重开窗口仍然保持玩家上次的选择。
+      const dialogBtn = this.win.document.getElementById('gal-dialog-toggle');
+      if (dialogBtn) dialogBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        const hidden = this.win.document.body.classList.toggle('gal-dialog-hidden');
+        dialogBtn.classList.toggle('is-on', hidden);
+        dialogBtn.setAttribute('aria-pressed', String(hidden));
+        dialogBtn.title = hidden ? '恢复对话框' : '仅隐藏对话框';
+        dialogBtn.setAttribute('aria-label', dialogBtn.title);
+      };
       const ptBtn = this.win.document.getElementById('gal-portrait-toggle');
       if (ptBtn) ptBtn.onclick = (ev) => { try { ev.stopPropagation(); } catch (e) {} try { this._togglePortrait(); } catch (e) {} };
       try { this._setPortraitHidden(!!(uiPrefRead(this.win) || {}).隐藏立绘); } catch (e) {}

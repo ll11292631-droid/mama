@@ -308,6 +308,8 @@
     .ps-slot.on img.ps-main { pointer-events: auto; cursor: pointer;
       transition: filter .22s ease, transform .22s ease; }
     .ps-slot.on img.ps-main:hover { filter: brightness(1.06) drop-shadow(0 0 12px rgba(255,210,92,.32)); }
+    #gal-nobh-toggle.on { border-color: rgba(255,210,92,.78) !important; color: #ffd875 !important;
+      background: rgba(68,54,22,.88) !important; box-shadow: 0 0 10px rgba(255,210,92,.22); }
 
     /* ── 5. 通用战术浮窗底座（立绘检视卡 & 雷达构成明细卡）── */
     .v04-pop { position: fixed; z-index: 485; width: min(342px, 88vw);
@@ -475,6 +477,33 @@
           st.id = 'v04-style';
           st.textContent = V04_CSS;
           doc.head.appendChild(st);
+        }
+        // 在聊天框左上角「看画工具」追加「侵蚀无黑洞」开关按钮（仅切换 b 阶段，自由/活化不变）
+        const cgTools = doc.getElementById('gal-cg-tools');
+        if (cgTools && !doc.getElementById('gal-nobh-toggle')) {
+          const nbBtn = doc.createElement('button');
+          nbBtn.id = 'gal-nobh-toggle';
+          nbBtn.type = 'button';
+          nbBtn.className = 'gal-cg-btn';
+          const syncNbBtn = () => {
+            const on = !!(typeof uiPrefRead === 'function' && (uiPrefRead(this.win) || {}).侵蚀无黑洞);
+            nbBtn.classList.toggle('on', on);
+            nbBtn.textContent = on ? '无洞' : '黑洞';
+            nbBtn.title = on ? '切回原版侵蚀立绘' : '使用无黑洞版侵蚀立绘';
+            nbBtn.setAttribute('aria-label', nbBtn.title);
+            nbBtn.setAttribute('aria-pressed', String(on));
+          };
+          nbBtn.onclick = (ev) => {
+            try { ev.stopPropagation(); } catch (e) {}
+            const cur = !!(typeof uiPrefRead === 'function' && (uiPrefRead(this.win) || {}).侵蚀无黑洞);
+            const next = !cur;
+            try { if (typeof uiPrefUpdate === 'function') uiPrefUpdate(this.win, (p) => { p.侵蚀无黑洞 = next; }); } catch (e) {}
+            syncNbBtn();
+            PortraitStage.refresh(this.win);
+            this._toast(next ? '已切换：侵蚀立绘无黑洞模式（缺图自动回退）' : '已切换：侵蚀立绘原版黑洞模式');
+          };
+          syncNbBtn();
+          cgTools.appendChild(nbBtn);
         }
         // 在 #chat-input-area 前插入作战战术选轴&强袭胶囊栏
         const area = doc.getElementById('chat-input-area');

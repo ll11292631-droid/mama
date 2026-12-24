@@ -5,6 +5,23 @@ const read=f=>fs.readFileSync(f,'utf8').replaceAll('\r\n','\n');
 const game=read('index_new.js'), tut=read('tutorial_v2.js');
 new Function(game);new Function(tut);
 const core=read('src/_v04_core_data.js');
+// Check portrait routing without fetching any images.
+const {variants,pick}=new Function('uiPrefRead',core+'\nreturn {variants:V04_NOBH_PORTRAIT_MAP,pick:resolveV04NoBhUrl}')((win)=>win);
+const on={侵蚀无黑洞:true};
+assert.ok(Object.values(variants).flatMap(Object.values).length>=98);
+for(const [base,rows] of Object.entries(variants)){
+ for(const [bucket,url] of Object.entries(rows)){
+  const r={base,bucket,url:'default',suffix:'b'};
+  assert.equal(pick(on,r),url);
+  assert.equal(pick({},r),'');
+  assert.equal(pick(on,{...r,official:true}),'');
+  for(const suffix of ['a','c'])assert.equal(pick(on,{...r,suffix}),'');
+ }
+}
+for(const bundle of [game,tut]){
+ assert.ok(bundle.includes('id="gal-dialog-toggle"'));
+ assert.ok(bundle.includes('2zpqda.webp", "c": "https://cb.wss.moe/ia880q.webp'));
+}
 const ctx=game.slice(game.indexOf('  function diffCtx('),game.indexOf('\n  }',game.indexOf('  function diffCtx('))+4);
 const {applySpecialty,sorties,arrange,commitSortie,calc,intent,medals,diffCtx}=new Function(`
  const FULL_LAYERS=[1,2,3,4,5],SHORT_LAYERS=[1,3,5],HIDDEN_LAYER=6,PROMOTE_COST_DEFAULT=4,State={},COMBAT_NODE_TYPES=['作战','紧急作战','险路恶敌'];

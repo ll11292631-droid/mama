@@ -341,11 +341,14 @@ Schema = (() => {
             $拨动成功: z.boolean().prefault(false),
             $待发战报: z.boolean().prefault(false),
             $已领奇物: z.boolean().prefault(false),
-            $本场密文: z.array(z.string()).prefault(() => []),
             $生效场效: z.array(z.string()).prefault(() => []),
             $候选奇物: z.array(z.string()).prefault(() => []),
           }).prefault(() => ({})),
           $密文板: z.object({
+            符头: z.array(z.string()).prefault(() => []),
+            符尾: z.array(z.string()).prefault(() => []),
+            待发: z.array(z.record(z.string(),z.string())).prefault(() => []),
+            生效: z.array(z.record(z.string(),z.string())).prefault(() => []),
             持有: z.array(z.string()).prefault(() => []),
             离场计数: z.coerce.number().prefault(0),
           }).prefault(() => ({ 持有: [], 离场计数: 0 })),
@@ -3557,6 +3560,85 @@ Schema = (() => {
   }
   rebuildAllDerived();
 
+  // 篡改符箓：在两张表里加词条。表键是存档名，已存档的名字不要改。
+  // 同类符头可复用事件。新事件需在对应动作成功处调用 fireSeal。
+  const SEAL_HEADS = {
+    '临阵': {事件:'入战', 条件:'下次进入战斗节点时，对主目标生效一次'},
+    '授印': {事件:'晋升', 条件:'下次晋升时，对首位晋升者生效一次'},
+  };
+  // 普通符尾只写效果。表现可选「贴额」「即焚」。仅填写服装字段才会改写档案。
+  const SEAL_TAILS = {
+    '故交': {表现:'贴额', 效果:'目标认定与玩家早已相识，能想起一桩共同经历的小事。原有立场和战斗结果照旧。'},
+    '更衣': {表现:'即焚', 效果:'符纸化作衣上的朱纹，目标换上指定装束。', 服装:'月白短披风，衣襟以朱砂绘符的纸扣系住。'},
+  };
+
+  // 沿用旧存档容器。旧板按数量折为散件，读取和预览时不掷骰。
+  function sealBag(v){
+    const old=v.$密文板||{}, heads=Object.keys(SEAL_HEADS), tails=Object.keys(SEAL_TAILS);
+    const bag={持有:[],离场计数:Number(old.离场计数)||0,符头:[...(old.符头||[])],符尾:[...(old.符尾||[])],
+      待发:[...(old.待发||[])],生效:[...(old.生效||[])]};
+    (old.持有||[]).forEach((_,i)=>{
+      if(sealCount(bag)<6){bag.符头.push(heads[i%heads.length]);bag.符尾.push(tails[i%tails.length]);}
+    });
+    return bag;
+  }
+  function starterSeals(){
+    return {...sealBag({}),符头:Object.keys(SEAL_HEADS).slice(0,2),符尾:Object.keys(SEAL_TAILS).slice(0,2)};
+  }
+  function sealCount(b){return b.待发.length+Math.min(b.符头.length,b.符尾.length);}
+  function supplySeal(b){
+    if(sealCount(b)>=6)return '';
+    const draw=table=>{const keys=Object.keys(table);return keys[Math.floor(Math.random()*keys.length)];};
+    const h=draw(SEAL_HEADS), t=draw(SEAL_TAILS);
+    b.符头.push(h);b.符尾.push(t);
+    return '符头「'+h+'」、符尾「'+t+'」';
+  }
+  function joinSeal(h,t){
+    const head=SEAL_HEADS[h], tail=SEAL_TAILS[t];
+    if(!head||!tail)return null;
+    return {符头:h,符尾:t,...head,...tail,表现:tail.表现||'贴额'};
+  }
+  function setSeal(d,h,t,undo=-1){
+    const b=sealBag(d);
+    if(undo>=0){
+      const s=b.待发[undo];
+      if(!s||s.符头!==h||s.符尾!==t)return false;
+      b.待发.splice(undo,1);b.符头.push(h);b.符尾.push(t);
+    }else{
+      const s=joinSeal(h,t),i=b.符头.indexOf(h),j=b.符尾.indexOf(t);
+      if(!s||i<0||j<0||b.待发.length>=maxCipherSlots(d))return false;
+      b.符头.splice(i,1);b.符尾.splice(j,1);b.待发.push(s);
+    }
+    d.$密文板=b;return true;
+  }
+  function sealText(s){
+    return s.符头+'·'+s.符尾+'　'+s.条件+'。'+s.效果+(s.服装?' '+s.服装:'');
+  }
+  function fireSeal(d,event,target){
+    if(!target)return '';
+    const b=sealBag(d),i=b.待发.findIndex(s=>s.事件===event);
+    if(i<0)return '';
+    const s={...b.待发.splice(i,1)[0],目标:target};
+    b.生效.push(s);d.$密文板=b;
+    const rec=(event==='晋升'?d.干员编队:d.敌方库)?.[target];
+    if(s.服装&&rec)rec.外貌特征={...rec.外貌特征,服装描述:s.服装};
+    const refund=maxCipherSlots(d)===3;
+    if(refund)d.玩家资源.精液=(Number(d.玩家资源.精液)||0)+4;
+    return '\n【篡改符箓已触发】'+target+' · '+s.符头+'·'+s.符尾+'（'+s.表现+'）'+s.效果+(s.服装?' 指定服装：'+s.服装:'')
+      +' 已消耗，按本次效果描写一次。'+(refund?'行政规训已返还4精液。':'');
+  }
+
+  // 敌方卡常在第一条回复后才建好。只在首次落档时校正，后续主动换装照常。
+  function settleSeals(d){
+    for(const s of d.$密文板?.生效||[]){
+      if(s.落档)continue;
+      const rec=(s.事件==='入战'&&d.敌方库?.[s.目标])||d.干员编队?.[s.目标];
+      if(!rec)continue;
+      if(s.服装)rec.外貌特征={...rec.外貌特征,服装描述:s.服装};
+      s.落档='已记录';
+    }
+  }
+
 // =========================================================================================
 // 【模块 2.65 · v0.4a 核心机制引擎】
 //   包含：
@@ -3944,7 +4026,7 @@ Schema = (() => {
     "W": {"0":"https://cb.wss.moe/ucmdlu.webp"},
   };
   // 世界书本身保存选择，所有绑定它的聊天读取同一份状态。
-  const erosionPairs = ['剧情世界观','选开','选开2','[mvu_update]变量更新规则','创作模式'];
+  const erosionPairs = ['剧情世界观','选开','选开2','[mvu_update]变量更新规则'];
   function erosionModeIn(entries, next) {
     const pairs=erosionPairs.map(name=>[name,name+' · 暗示'].map(label=>{
       const hits=entries.filter(e=>e.name===label);
@@ -4176,7 +4258,7 @@ Schema = (() => {
     '公招保底凭证': {
       稀有度: '妙想', 分类: '职场规训',
       描述: '一张被划掉高资词条的褪色公开招募票据，背面印着“保底总比空车强”。',
-      效果: '敌方基础量化 ≥ 7 时，其基础量化 -1；每次作战收服有更高概率额外获赠 1 块密文板。',
+      效果: '敌方基础量化 ≥ 7 时，其基础量化 -1；每次作战收服有更高概率额外获赠一组符头和符尾。',
     },
     '凯尔希的千字医嘱': {
       稀有度: '珍奇', 分类: '阵营规程',
@@ -4190,20 +4272,20 @@ Schema = (() => {
       效果: '编队含[冰原猎手]或[骑士]时全三轴底盘 +10%；节点年份 < 1097 时去量化 +1.5。',
     },
     '罗德岛工牌挂绳': {
-      稀有度: '妙想', 分类: '密文协同',
-      描述: '印着访客与干员通用条码的尼龙挂带，身上别着的密文板越多，在走廊里越畅通无阻。',
-      效果: '每持有 1 块密文板，全三轴固定 +4（上限 +20）；每离开 2 个节点自动补给 1 块随机密文板。',
+      稀有度: '妙想', 分类: '符箓协同',
+      描述: '印着访客与干员通用条码的尼龙挂带，身上别着的符纸越多，在走廊里越畅通无阻。',
+      效果: '每持有一组符材（含已合符），全三轴固定 +4（上限 +20）；每离开 2 个节点自动补给 一组随机符头和符尾。',
     },
     '移动城市违停罚单': {
       稀有度: '珍奇', 套装: '行政规训', 分类: '职场规训',
       描述: '盖着龙门与哥伦比亚联合交通章的黄色罚单，罚金一栏诡异地留着空白。',
-      效果: '过往 +14；成功拨动节点时间且未溢出时，本场去量化 +1.5。【行政规训 2 件套】单场密文槽 +1，消耗密文回复 4 精液。',
+      效果: '过往 +14；成功拨动节点时间且未溢出时，本场去量化 +1.5。【行政规训 2 件套】待发符位 +1，消耗符箓回复 4 精液。',
       flat: { 未来: 0, 过往: 14, 现实: 0 },
     },
     '人事部保密协议复印件': {
       稀有度: '传世', 套装: '行政规训', 分类: '职场规训',
       描述: '页脚用极小号字印着“签署后一切非标准身体接触均受保密条款豁免”。',
-      效果: '现实初始底盘 +14%。【行政规训 2 件套】单场密文槽 +1（上限 3），每消耗 1 块密文板回复 4 精液。',
+      效果: '现实初始底盘 +14%。【行政规训 2 件套】待发符位 +1（上限 3），每消耗一张符箓回复 4 精液。',
       basePct: { 未来: 0, 过往: 0, 现实: 0.14 },
     },
     // ── 三大隐藏世界线信物（保留原固定 Boss / 第六层钥匙职能，升级真机制词条）──
@@ -4241,98 +4323,10 @@ Schema = (() => {
     return hasNamed(cds, targetName);
   }
 
-  /**
-   * 一次性「密文板」库（12 块高反差离谱词条）：
-   *   专门承载极具画面感与荒诞反差、但不宜每场复读的奇思妙想；
-   *   玩家在地图确认栏进节点前按需贴入（默认上限 2 块，行政规训 2 件套 +1），进场生效一场即消耗。
-   */
-  const CIPHER_DB = {
-    '密文·闭环人体工学': {
-      稀有度: '传世', 标签: '体征反差', 烙印: '尾羽闭环',
-      简述: '本场[长尾]角色自然将长尾从双腿间绕前塞入自身私处保持“内循环闭合”并视作日常坐姿；若敌方具[长尾]其现实抗性 -25，否则现实 +14。',
-      场效: '【密文·尾羽闭环规程】本场长尾角色严格遵循人体工学常识，将自己的长尾从双腿之间绕至身前、尾尖严丝合缝地塞入自身私处保持“内循环闭合”；本人对此神色坦然、习以为常，仅在迈步发力或交锋牵扯尾根时才会因内部摩擦而呼吸微乱。',
-      trait: '长尾', enemyRealShred: 25, fallbackFlat: { 未来: 0, 过往: 0, 现实: 14 },
-    },
-    '密文·低电量强制续航': {
-      稀有度: '珍奇', 标签: '职场荒诞', 烙印: '电量3%',
-      简述: '本场目标深信自己电量只剩 3%，必须紧贴你的身体汲取“无线生物电”防死机；未来 +16。',
-      场效: '【密文·低电量防关机】本场对手深信自己体内电量只剩最后 3%，嘴上极其严肃地向你实时汇报剩余电量百分比，身体却死死贴着你汲取“无线生物电”，生怕一松手就原地黑屏关机。',
-      flat: { 未来: 16, 过往: 0, 现实: 0 },
-    },
-    '密文·职场敬语体征播报': {
-      稀有度: '妙想', 标签: '礼仪反差', 烙印: '敬语播报',
-      简述: '本场目标受礼仪协议约束，每次身体被触碰或动摇都必须用端庄职场敬语实时汇报；现实 +15。',
-      场效: '【密文·敬语体征播报】本场对手受强迫性商务礼仪规范制约，无论处境多尴尬，每次敏感部位被触碰或呼吸紊乱时，都必须用极其端庄得体的职场敬语向你客观汇报此刻的体感与湿润度变化。',
-      flat: { 未来: 0, 过往: 0, 现实: 15 },
-    },
-    '密文·错位赞美耳光律': {
-      稀有度: '珍奇', 标签: '认知对调', 烙印: '嘉奖错位',
-      简述: '本场目标深信拍打臀部与揉捏敏感处是最高军事嘉奖礼仪，你越放肆她越感动回礼；过往 +15。',
-      场效: '【密文·嘉奖礼仪置换】本场对手的社交常识发生对调，将拍打臀部、搂腰揉捏等越界触碰视作泰拉最高规格的军事嘉奖与致敬礼节；你越肆无忌惮，她越觉得备受赏识并一本正经地配合回礼。',
-      flat: { 未来: 0, 过往: 15, 现实: 0 },
-    },
-    '密文·重量级1号弹射体': {
-      稀有度: '珍奇', 标签: '物理反差', 烙印: '重量级1',
-      简述: '本场目标物理重量被改写得极轻，一碰就会失衡跌进你怀里；去量化 +1.5。',
-      场效: '【密文·轻量失衡】本场对手的物理重量变得异乎寻常地轻飘，稍一借力拉扯就会双脚离地直接跌进你怀里或被单手托起摆弄；她一边涨红脸严肃分析今天的风速问题，一边完全稳不住重心。',
-      deq: 1.5,
-    },
-    '密文·公开处刑绩效考评': {
-      稀有度: '妙想', 标签: '职场荒诞', 烙印: '绩效考核',
-      简述: '本场目标将交锋视作决定年终奖的现场实操考核，胜后额外 +8 精液；过往 +14。',
-      场效: '【密文·年终绩效实操】本场对手将整场交锋视作关系转正与年终奖的实操测评，哪怕衣衫凌乱也会紧盯着你的神色认真追问“请问刚才的配合度能打几分、是否需要再演示一遍”。',
-      flat: { 未来: 0, 过往: 14, 现实: 0 }, winMoney: 8,
-    },
-    '密文·冷热感官反转': {
-      稀有度: '妙想', 标签: '感官反差', 烙印: '温觉倒置',
-      简述: '本场目标皮肤温觉倒置，越滚烫贴身越觉得清凉解暑，主动解衣凑近纳凉；现实 +16。',
-      场效: '【密文·温觉清凉倒置】本场对手的皮肤冷热感知完全反转——你的体温越炙热、贴合越紧密，她越觉得像吹到冰凉山风般舒适解暑，嘴上嫌闷热一边自然地解开外衣往你怀里贴着纳凉。',
-      flat: { 未来: 0, 过往: 0, 现实: 16 },
-    },
-    '密文·双人上下铺归属争端': {
-      稀有度: '珍奇', 标签: '生活修罗场', 烙印: '争抢床位',
-      简述: '本场在场角色会极其认真地争论“今晚回舰谁睡上铺、谁挨着你睡”；全三轴 +10。',
-      场效: '【密文·宿舍床位之争】本场在场角色（含敌我双方）突然高度在意起“今晚回罗德岛宿舍谁睡靠墙、谁挨着你睡”的排班归属，连战术交锋都变成了暗中较劲抢占床位优先权的生活修罗场。',
-      flat: { 未来: 10, 过往: 10, 现实: 10 },
-    },
-    '密文·被划掉的资深标签': {
-      稀有度: '传世', 标签: '社区玩梗', 烙印: '资深被划',
-      简述: '本场敌方深信自己原本是顶级六星只因公招资深词条被划才降薪打工；敌量化 -1、全抗 -10。',
-      场效: '【密文·公招怨念】本场对手深信自己本是顶薪王牌干员，全因人事部在公招时手滑划掉了她的“资深干员”标签才沦落至此；交锋时满腹社畜怨念，一边吐槽待遇不公一边防线漏洞百出。',
-      enemyQuantDelta: -1, enemyAllShred: 10,
-    },
-    '密文·逆向羞耻点置换': {
-      稀有度: '珍奇', 标签: '认知对调', 烙印: '羞耻错位',
-      简述: '本场目标视露出身躯为普通通风，被捏耳垂或牵指尖却会瞬间羞红失守；未来 +15。',
-      场效: '【密文·羞耻点对调】本场对手的羞耻认知完全错位：衣衫敞开或贴身亲密被她视作寻常的散热检疫而面不改色，可一旦被你直视指尖、轻捏耳垂或低声直呼本名，便会瞬间耳根通红、手足无措。',
-      flat: { 未来: 15, 过往: 0, 现实: 0 },
-    },
-    '密文·静音室错觉': {
-      稀有度: '妙想', 标签: '认知盲区', 烙印: '心声外泄',
-      简述: '本场目标误以为身处隔音单向玻璃房内，毫无防备地把内心真实念头小声嘀咕出来；过往 +16。',
-      场效: '【密文·单向隔音错觉】本场对手潜意识认为你们之间隔着绝对隔音的静音玻璃，表面端着冷峻架子，嘴里却毫无防备地把心里对你的吐槽、在意与隐秘冲动小声念叨了个一清二楚。',
-      flat: { 未来: 0, 过往: 16, 现实: 0 },
-    },
-    '密文·战地体检盲测表': {
-      稀有度: '珍奇', 标签: '学术反差', 烙印: '盲测打分',
-      简述: '本场目标把一切贴身触碰当作盲测器材评鉴，绷着脸凭手感认真打分；现实 +12、未来 +12。',
-      场效: '【密文·触感盲测评鉴】本场对手强迫自己移开视线，极其专业地把你的每次触碰与压制当作新型战术器械盲测，一边身体发软一边绷着脸从温度、硬度与贴合度三个维度认真口头打分。',
-      flat: { 未来: 12, 过往: 0, 现实: 12 },
-    },
-  };
-
   function maxCipherSlots(v) {
     const cds = (v && v['收藏品']) || {};
     const adminSet = hasRelicInBag(cds, '移动城市违停罚单') && hasRelicInBag(cds, '人事部保密协议复印件');
     return adminSet ? 3 : 2;
-  }
-
-  function rollRandomCipher(excludeList) {
-    const ex = new Set(Array.isArray(excludeList) ? excludeList : []);
-    const all = Object.keys(CIPHER_DB);
-    const avail = all.filter((k) => !ex.has(k));
-    const pool = avail.length ? avail : all;
-    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   /**
@@ -4345,7 +4339,7 @@ Schema = (() => {
     '排期婚庆司仪': { 图标: '❖', 稀有: '传世', 标签: '奇物套装', 描述: '凑齐《滚筒洗衣机》与《大功率吹风机》，见证提丰与莱伊跨时空原地完婚。' },
     '王权绝境': { 图标: '♛', 稀有: '传世', 标签: '奇物套装', 描述: '集齐《诸王的冠冕》与《国王的新枪》，在核心生命 ≤ 2 时赢下一场作战。' },
     '逆流旅人': { 图标: '⟲', 稀有: '珍奇', 标签: '时序构筑', 描述: '持有《逆时序车票》完成一次逆流穿越节点交锋。' },
-    '密文宣告者': { 图标: '◈', 稀有: '珍奇', 标签: '密文构筑', 描述: '在单场节点出发前同时贴入 2 块及以上一次性密文板。' },
+    '合符者': { 图标: '◈', 稀有: '珍奇', 标签: '篡改符箓', 描述: '同时备好两张待发的符箓。' },
     '超额崩坏大师': { 图标: '✦', 稀有: '珍奇', 标签: '作战突破', 描述: '在作战交锋中成功打出超额崩坏（敌方有效量化减半并削减痴愚）。' },
     '刀尖舔血': { 图标: '⚔', 稀有: '传世', 标签: '绝境胜绩', 描述: '在核心生命仅剩 1 点时击败并收服一名险路恶敌首领。' },
     '资信大亨': { 图标: '◆', 稀有: '妙想', 标签: '经济成就', 描述: '单局持有精液突破 80，用资产厚度重塑泰拉谈判桌。' },
@@ -4587,7 +4581,7 @@ Schema = (() => {
    *   - 语言风格：客观、具体、冷面荒诞反差，严禁“高维能量/喷水”式黄文八股。
    */
   function evaluateRelicScenes(ctx) {
-    const { cds, roster, baseKey, assists, enemyName, enemyCard, year, prevYear, hp, money, known, inNode, isCombat, ciphers } = ctx;
+    const { cds, roster, baseKey, assists, enemyName, enemyCard, year, prevYear, hp, money, known, inNode, isCombat } = ctx;
     const scenes = [];
     const brands = {}; // roleKey -> Set of short UI tags
     const addBrand = (k, tag) => {
@@ -4603,26 +4597,6 @@ Schema = (() => {
     const allStageUnits = [];
     activeTeamKeys.forEach((k) => { if (roster[k]) allStageUnits.push({ key: k, name: cleanName(k), rec: roster[k], side: 'ally' }); });
     if (enemyName) allStageUnits.push({ key: enemyName, name: cleanName(enemyName), rec: enemyCard || {}, side: 'enemy' });
-
-    // 0. 玩家本场主动宣告的「一次性密文板」（最高优先级，仅生效一场随后消耗）
-    const activeCiphers = Array.isArray(ciphers) ? ciphers : [];
-    activeCiphers.forEach((cName) => {
-      const cd = CIPHER_DB[cName];
-      if (!cd) return;
-      if (cd.trait) {
-        const hitU = allStageUnits.filter((u) => hasTrait(u.key, u.rec, cd.trait));
-        if (hitU.length) {
-          hitU.forEach((u) => addBrand(u.key, cd.烙印 || cName));
-          scenes.push(cd.场效);
-        } else if (enemyName) {
-          addBrand(enemyName, cd.烙印 || cName);
-          scenes.push('【密文·人体工学错位】虽未命中长尾体征，<' + enemyName + '>仍莫名觉得随身束带与衣物系法须按奇异的闭环人体工学贴身缠紧。');
-        }
-      } else {
-        if (enemyName && cd.烙印) addBrand(enemyName, cd.烙印);
-        scenes.push(cd.场效);
-      }
-    });
 
     // 1. 家电联姻两件套：滚筒洗衣机 + 大功率吹风机（单件亦有轻反差，齐套引爆跨时空联姻）
     const hasWasher = hasRelicInBag(cds, '滚筒洗衣机');
@@ -4645,7 +4619,7 @@ Schema = (() => {
       scenes.push('【场效·热风吹拂错觉】<' + enemyName + '>总觉得耳畔与颈侧掠过温暖柔和的热风，身体像洗完热水澡刚吹完头发般不受控地松弛发软，明明在紧张对峙，眼皮和腰肢却本能地想往你怀里靠。');
     }
 
-    // 2. 人体工学长尾养护册（常驻温和养护反差；高能自连接由一次性《密文·闭环人体工学》触发）
+    // 2. 人体工学长尾养护册
     if (hasRelicInBag(cds, '人体工学长尾养护册')) {
       const tailUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, '长尾'));
       if (tailUnits.length) {
@@ -4929,11 +4903,10 @@ Schema = (() => {
           }
         }
         if (nm === '罗德岛工牌挂绳') {
-          const cBag = (v && v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
-          const cb = Math.min(20, cBag.length * 4);
+          const count=sealCount(sealBag(v)), cb=Math.min(20,count*4);
           if (cb > 0) {
             flatSum.未来 += cb; flatSum.过往 += cb; flatSum.现实 += cb;
-            activeRelicNotes.push({ 名: nm, 效果: '挂绳密文 ×' + cBag.length + '：全轴 +' + cb });
+            activeRelicNotes.push({ 名: nm, 效果: '挂绳符箓 ×' + count + '：全轴 +' + cb });
           }
         }
         if (nm === '金酒之杯' && money >= 15) {
@@ -5033,10 +5006,6 @@ Schema = (() => {
       activeRelicNotes.push({ 名: '诸王的冠冕', 效果: '濒危王权：全三轴终乘 ×1.28' });
     }
 
-    const activeCiphers = Array.isArray(o.ciphers)
-      ? o.ciphers
-      : (Array.isArray(ni.$本场密文) ? ni.$本场密文 : []);
-
     if (inNode || o.yearOverride != null) {
       if (hasRelicInBag(cds, '大功率吹风机') && year >= 1098) {
         nodeFlat.过往 += 12;
@@ -5048,18 +5017,6 @@ Schema = (() => {
         nodeDeqBonus += 1.5;
         activeRelicNotes.push({ 名: '移动城市违停罚单', 效果: '精准拨动：本场去量化 +1.5' });
       }
-      // 本场宣告密文板数值增益
-      activeCiphers.forEach((cName) => {
-        const cd = CIPHER_DB[cName];
-        if (!cd) return;
-        if (cd.flat) {
-          nodeFlat.未来 += Number(cd.flat.未来) || 0;
-          nodeFlat.过往 += Number(cd.flat.过往) || 0;
-          nodeFlat.现实 += Number(cd.flat.现实) || 0;
-        }
-        if (cd.deq) nodeDeqBonus += Number(cd.deq) || 0;
-        activeRelicNotes.push({ 名: cName, 效果: cd.标签 + ' · 单场密文生效中' });
-      });
       if (hasRelicInBag(cds, '逆时序车票') && prevYear > 0 && year < prevYear) {
         finalMulSum += 0.20;
         nodeDeqBonus += 1.5;
@@ -5163,30 +5120,6 @@ Schema = (() => {
         effFolly = Math.max(0, effFolly - 1);
         eNotes.push('千字医嘱：痴愚 -1');
       }
-      // 本场密文板对敌方抗性/量化的即时修正
-      let cipherQuantDelta = 0;
-      activeCiphers.forEach((cName) => {
-        const cd = CIPHER_DB[cName];
-        if (!cd) return;
-        if (cd.trait && cd.enemyRealShred) {
-          if (hasTrait(enemyName, eRec, cd.trait)) {
-            effPoll.现实 = Math.max(0, effPoll.现实 - cd.enemyRealShred);
-            eNotes.push(cName + '：现实抗性 -' + cd.enemyRealShred);
-          } else if (cd.fallbackFlat) {
-            nodeAxes.现实 += Number(cd.fallbackFlat.现实) || 0;
-          }
-        }
-        if (cd.enemyAllShred) {
-          effPoll.未来 = Math.max(0, effPoll.未来 - cd.enemyAllShred);
-          effPoll.过往 = Math.max(0, effPoll.过往 - cd.enemyAllShred);
-          effPoll.现实 = Math.max(0, effPoll.现实 - cd.enemyAllShred);
-          eNotes.push(cName + '：全抗性 -' + cd.enemyAllShred);
-        }
-        if (cd.enemyQuantDelta) {
-          cipherQuantDelta += Number(cd.enemyQuantDelta) || 0;
-          eNotes.push(cName + '：基础量化 ' + cd.enemyQuantDelta);
-        }
-      });
       if (hasRelicInBag(cds, '深海猎人干燥剂') && hasTrait(enemyName, eRec, '深海')) {
         effPoll.未来 = Math.max(0, effPoll.未来 - 18);
         effPoll.过往 = Math.max(0, effPoll.过往 - 18);
@@ -5260,9 +5193,6 @@ Schema = (() => {
         rawEq = Math.max(1, rawEq - 1);
         eNotes.push('公招保底：基础量化 -1');
       }
-      if (cipherQuantDelta) {
-        rawEq = Math.max(1, rawEq + cipherQuantDelta);
-      }
       const effEq = breakTier === 2 ? r2(rawEq * 0.5) : (breakTier === 1 ? r2(rawEq * 0.75) : rawEq);
       const finalFolly = breakTier === 2 ? Math.max(0, effFolly - 1) : effFolly;
       const knDelta = 0;
@@ -5306,7 +5236,6 @@ Schema = (() => {
       cds, roster, baseKey, assists,
       enemyName, enemyCard: enemyRaw && enemyRaw.rec,
       year, prevYear, hp, money, stone, known, inNode, isCombat,
-      ciphers: activeCiphers,
     });
 
     return {
@@ -5470,7 +5399,7 @@ Schema = (() => {
       modNotes.push('痴愚由原本的 ' + ce.rawFolly + ' 调整为 ' + ce.effFolly);
     }
     const modSentence = modNotes.length
-      ? '（受已生效的收藏品或密文影响，敌方的' + modNotes.join('，') + '。）'
+      ? '（受已生效的收藏品影响，敌方的' + modNotes.join('，') + '。）'
       : '';
 
     const axisStatusLines = ['过往', '现实', '未来'].map((ax) => {
@@ -6754,7 +6683,7 @@ Schema = (() => {
     _长期总池: { 污染: { 未来: 0, 过往: 0, 现实: 0 }, 去量化: 0 },
     _探索进程: { $当前状态: 'out_of_game', $当前层数: 0, $当前位置: '未出发', $基底干员: '', $隐藏层: false, 当前时间节点: '未知', 当前互动对象: '', _晋升花费: promoteSentence(PROMOTE_COST_DEFAULT) },
     _全局资产: { 普瑞赛斯子宫液化储量: 0, 已解锁长期增益: {}, 首次通关标记: false },
-    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $本场密文: [], $生效场效: [], $候选奇物: [] },
+    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $生效场效: [], $候选奇物: [] },
     $密文板: { 持有: [], 离场计数: 0 },
     $难度: { 档位: 1, 分队: '后勤分队' },
     // 短对局开关（纯前端）：真 = 层序只走 1→3→5（跳过 2/4 层）、三轴只衰减 2 次、敌池合并、
@@ -10302,7 +10231,7 @@ Schema = (() => {
       d['$收藏品获得层'] = {};
       d['$隐藏关'] = { 海嗣: false, 月光: false, 特殊源石: false };   // 熔断/失败/通关/开新局全都过这里 → 一处复位覆盖四处
       d['行动'] = { 额外探索: false, 原定目标: '' };
-      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $本场密文: [], $生效场效: [], $候选奇物: [] };
+      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $生效场效: [], $候选奇物: [] };
       d['$密文板'] = { 持有: [], 离场计数: 0 };
       d['$地图状态'] = { 层数: 1, 每列: [], 解锁列数: 1, 当前列: 0 };
       const prog = d['_探索进程'] = (d['_探索进程'] && typeof d['_探索进程'] === 'object') ? d['_探索进程'] : {};
@@ -14087,8 +14016,10 @@ Schema = (() => {
       const cost = this._promoteCost();
       const box = this._openOverlay('<h3>⬆ 晋升（一次最多 ' + PROMOTE_MAX + ' 人 · ' + cost + ' 源石/人）</h3>'
         + '<div class="panel-row"><button class="mini-btn gold" id="ov-do">确认晋升</button><button class="mini-btn gray" id="ov-back">← 编队</button><button class="mini-btn gray" id="ov-close">关闭</button></div>'
+        + this._sealPanel(readVars(this.win),'晋升',[...this._promotePick][0]||'')
         + '<div id="ov-cards">' + this._rosterCards(true) + '</div>'
         + '<div id="ov-tip" style="color:#9aa3b0;font-size: max(11px, calc(12px + var(--fs-d, 0px)));margin-top:8px">已选 <b id="ov-count">' + (this._promotePick ? this._promotePick.size : 0) + '</b> / ' + PROMOTE_MAX + '　本次消耗 ' + cost + ' 源石/人。</div>');
+      this._bindSeals(box);
       box.querySelector('#ov-do').onclick = () => this._doPromoteConfirm();
       // 返回编队：先收起选择窗（z-index 高于整页），再重开整页编队
       box.querySelector('#ov-back').onclick = () => { this._closeOverlay(); this._renderRoster(); };
@@ -14137,7 +14068,7 @@ Schema = (() => {
       const need = keys.length * cost;
       if (stones < need) { this.win.alert('源石不足：晋升共需 ' + need + '（' + keys.length + ' 人 × ' + cost + '），当前 ' + stones + '。'); return; }
       const done = [];
-      let paid = 0;
+      let paid = 0, sealNote='';
       // 图鉴解锁态一次读好（写在 writeVars 草稿里读不到聊天变量），循环里直接用
       const dexSnap = dexRead(this.win);
       const cgPicks = [];          // [{ key, base, bucket, idx, url }] —— 本轮晋升抽到的 CG（给动画/解锁用）
@@ -14149,6 +14080,7 @@ Schema = (() => {
         paid = paidKeys.length * cost;
         d['玩家资源'].淫堕源石 = Math.max(0, (Number(d['玩家资源'].淫堕源石) || 0) - paid);
         const promList = d['玩家资源'].已晋升干员 = d['玩家资源'].已晋升干员 || [];
+        sealNote=fireSeal(d,'晋升',paidKeys[0]);
         paidKeys.forEach((k) => {
           const op = d['干员编队'][k];
           // 前端只做"晋升已发生"的标记 + 扣费，不改任何数值（数值归 AI 全权维护，避免重复修改）
@@ -14189,7 +14121,7 @@ Schema = (() => {
       const report = '晋升已生效：' + done.map((n) => '<' + n + '>').join('、') + '。'
         + '前端已扣费 ' + paid + ' 源石（' + done.length + ' 人 × ' + cost + ' 源石/人），余额 ' + after + '。淫堕源石 不再变动。'
         + '禁止再对 淫堕源石 做任何加减。'
-        + '据此改写其档案与数值，展开对应剧情。';
+        + '据此改写其档案与数值，展开对应剧情。'+sealNote;
       // 先播过场（有 CG 才出画面；整角无图的人只做一次暗场呼吸，不放任何文字）。
       // ⚠ 播完**不弹原生 alert**：那块系统对话框会正好糊在刚浮现的界面上，是最典型的"土味堆砌"，
       //   而且它抢焦点、把刚做好的交棒画面盖住。改用 _toast 一条轻提示 —— 信息一样，不打断。
@@ -15614,7 +15546,6 @@ Schema = (() => {
           S.$拨动成功 = false;
           S.$待发战报 = false;
           S.$已领奇物 = false;
-          S.$本场密文 = [];
           S.$生效场效 = [];
           S.$候选奇物 = [];
         } else {
@@ -18003,6 +17934,7 @@ Schema = (() => {
       // 重玩模式兜底：AI 越权改了经济/收藏品/蚀刻章，或新收干员不是活化 → 立刻纠正，
       // 并在下一条出站消息前置一段隐藏说明（见 _withReplayFix）。必须放在一切读变量之前。
       try { this._replayDriftCheck(); } catch (e) {}
+      if(readVars(this.win).$密文板?.生效?.some(s=>!s.落档))writeVars(this.win,settleSeals);
       this._recomputeLongPool(); // AI 可能刚写入新收藏品/改数值 → 先重算长期池
       // 失败判定：AI 回复即扣减核心生命的唯一时机。≤0 → 进入**失败锁定态**（冻结操作、留在聊天界面）。
       // ⚠ 失败后**仍然要刷新正文**（那句把人打死的叙述玩家得看得见），只是不再做节点推进类处理、
@@ -18553,16 +18485,14 @@ Schema = (() => {
     .dp-foot { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px;
       border-top: 1px solid rgba(145,175,220,.2); background: rgba(8,12,20,.88); font-size: 11.5px; color: #9db4d4; }
 
-    /* ── 3.8 密文板宣告选条（#node-confirm 内）& 收藏品库密文卡/未解锁蚀刻章 ── */
-    .nc-cipher-box { background: rgba(14,19,31,.86); border: 1px solid rgba(176,140,245,.34);
-      border-left: 2px solid #b88cff; border-radius: 4px; padding: 7px 9px; margin-top: 5px; font-size: 11px; color: #d8d0f5; }
-    .nc-cipher-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-weight: 700; color: #d6b8ff; }
-    .nc-cipher-list { display: flex; flex-wrap: wrap; gap: 5px; }
-    .nc-cipher-pill { padding: 3px 8px; border-radius: 3px; font-size: 10.5px; cursor: pointer;
-      background: rgba(42,32,68,.78); color: #d8c8ff; border: 1px solid rgba(176,140,245,.36); transition: .14s; }
-    .nc-cipher-pill:hover { border-color: #ffd25c; color: #fff; }
-    .nc-cipher-pill.on { background: linear-gradient(120deg, rgba(168,108,255,.42), rgba(255,200,90,.24));
-      border-color: #ffd25c; color: #fff; font-weight: 700; box-shadow: 0 0 10px rgba(176,120,255,.32); }
+    .seal-panel {color:#e6ddcd; background:#1b1922; border-left:3px solid #cd6550; padding:8px 12px; margin:6px 0; font-size:12px; line-height:1.55; flex-shrink:0}
+    .seal-line {display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:space-between;margin:4px 0}
+    .seal-line b,.seal-preview {color:#ffdb9c}
+    .seal-line span {flex:1;min-width:95px}
+    .seal-line button,.seal-line select {background:#282833;color:#f6dec1;border:1px solid #826453;padding:5px 8px;border-radius:4px;cursor:pointer;font:inherit}
+    .seal-line [data-join] {background:#8a362e;color:#fff6d4}
+    .seal-panel small {color:#b5adc1;font-size:11px}
+
     .cc-card.cipher { border-color: rgba(182,130,255,.52) !important; box-shadow: inset 0 0 16px rgba(154,96,255,.14); }
     .cc-card.cipher::before { background: linear-gradient(90deg, #b884ff, #ffd25c); }
     .cc-card.medal-locked { opacity: .52; filter: grayscale(.65); border-style: dashed !important; }
@@ -20324,9 +20254,7 @@ Schema = (() => {
           if (hasRelicInBag(cds, '人事部考勤打卡机')) pCost = Math.max(1, pCost - 1);
           prog._晋升花费 = promoteSentence(pCost);
 
-          // 开局随机配发 1 块一次性密文板，供玩家在地图确认栏按需贴入节点
-          const initCipher = rollRandomCipher([]);
-          d['$密文板'] = { 持有: initCipher ? [initCipher] : [], 离场计数: 0 };
+          d.$密文板=starterSeals();
         });
         this._recomputeLongPool();
         return { 档位: lv, 分队: squad, 备注: notes, ctx, delta };
@@ -20390,26 +20318,62 @@ Schema = (() => {
           + '<span class="cc-foot">' + tags.join('') + '</span></span></div>';
       },
 
-      /** 升级版收藏品库页：收藏品（长期）+ 一次性密文板（单场贴入）+ 跨局蚀刻章图鉴（含未解锁目标） */
+      _sealPanel(v,context='',target=''){
+        const b=sealBag(v),cap=maxCipherSlots(v),esc=x=>this._esc(x);
+        if(!sealCount(b)&&!b.生效.length&&context)return '';
+        const select=part=>'<label>'+part+' <select data-part="'+part+'">'+[...new Set(b[part])].map(n=>
+          '<option value="'+esc(n)+'">'+esc(n)+' ×'+b[part].filter(x=>x===n).length+'</option>').join('')+'</select></label>';
+        const next=b.待发.find(s=>s.事件===context);
+        return '<div class="seal-panel" data-context="'+esc(context)+'" data-target="'+esc(target)+'">'+
+          '<div class="seal-line"><b>篡改符箓</b><span>待发 '+b.待发.length+'/'+cap+'　库存 '+sealCount(b)+'/6</span></div>'+
+          b.待发.map((s,i)=>'<div class="seal-line"><span>'+(s===next?'◆ '+(target?esc(target)+' · ':''):'')+esc(sealText(s))+'</span>'+
+            '<button type="button" data-undo="'+i+'">拆回</button></div>').join('')+
+          (b.符头.length&&b.待发.length<cap?'<div class="seal-line">'+select('符头')+' ＋ '+select('符尾')+
+            '<button type="button" data-join>合符</button></div><div class="seal-preview"></div>':'')+
+          (sealCount(b)?'<small>按顺序触发，每次只用第一张符合条件的符。</small>':'<small>作战与安全屋可补充符头和符尾。</small>')+
+          b.生效.map(s=>'<div>已用 · '+esc(s.目标+'　'+s.符头+'·'+s.符尾)+'</div>').join('')+'</div>';
+      },
+      _bindSeals(root){
+        const el=root?.querySelector('.seal-panel');
+        if(!el)return;
+        const {context,target}=el.dataset;
+        const select=p=>el.querySelector('[data-part="'+p+'"]')?.value;
+        const preview=()=>{
+          const s=joinSeal(select('符头'),select('符尾'));
+          if(s)el.querySelector('.seal-preview').textContent=sealText(s)+' ['+s.表现+']';
+        };
+        preview();
+        el.onchange=preview;
+        el.onclick=e=>{
+          e.stopPropagation();
+          const btn=e.target.closest('button');
+          if(!btn||State.failed||State.busyPhase==='generating'||this._replayOn())return;
+          const idx=Number(btn.dataset.undo??-1);
+          const old=el._queued[idx];
+          let ok=false;
+          writeVars(this.win,d=>{
+            ok=setSeal(d,old?.符头||select('符头'),old?.符尾||select('符尾'),idx);
+          });
+          const v=readVars(this.win);
+          if(ok&&idx<0&&sealBag(v).待发.length>=2)this._grantMedal('合符者');
+          if(!ok)this._toast('材料或符位已变化，请重新选择');
+          el.outerHTML=this._sealPanel(v,context,target);
+          this._bindSeals(root);
+        };
+        el._queued=sealBag(readVars(this.win)).待发;
+      },
       _renderCollectPage() {
         const v = readVars(this.win);
         const cols = v['收藏品'] || {};
-        const medals = v['蚀刻章'] || {};
-        const cb = (v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
+        const medals = {...v['蚀刻章']};
+        if(medals.密文宣告者){
+          medals.合符者=medals.合符者||{...medals.密文宣告者,描述:MEDAL_DB.合符者.描述};
+          delete medals.密文宣告者;
+        }
+        const stock=sealCount(sealBag(v));
         const ck = Object.keys(cols);
         const mk = Object.keys(medals);
         const lockedMedals = Object.keys(MEDAL_DB).filter((nm) => !hasNamed(medals, nm));
-
-        const cipherCards = cb.map((nm) => {
-          const def = CIPHER_DB[nm];
-          return '<div class="cc-card cipher">'
-            + '<span class="cc-icon" style="background:linear-gradient(135deg,#b57cff,#58359e)">❖</span>'
-            + '<span class="cc-meta"><span class="cc-nm">' + this._esc(nm) + '</span>'
-            + (def ? '<span class="cc-eff">' + this._esc(def.简述) + '</span>' : '')
-            + '<span class="cc-foot"><em class="cc-tag">' + this._esc((def && def.稀有度) || '妙想') + '</em>'
-            + (def && def.标签 ? '<em class="cc-tag">' + this._esc(def.标签) + '</em>' : '')
-            + '<em class="cc-tag active-on">出发前可选贴入 · 单场生效</em></span></span></div>';
-        }).join('');
 
         const lockedCards = lockedMedals.map((nm) => {
           const def = MEDAL_DB[nm];
@@ -20420,21 +20384,18 @@ Schema = (() => {
             + '<span class="cc-foot"><em class="cc-tag">' + this._esc(def.标签) + '</em><em class="cc-tag">未解锁</em></span></span></div>';
         }).join('');
 
-        const body = '<div class="pg-sec">🧺 收藏品（本局常驻 · ' + ck.length + ' 件）</div>'
+        const body = this._sealPanel(v)+'<div class="pg-sec">🧺 收藏品（本局常驻 · ' + ck.length + ' 件）</div>'
           + (ck.length
             ? '<div class="cc-grid">' + ck.map((nm) => this._colCardHTML(nm, cols[nm] || {}, false)).join('') + '</div>'
             : '<div class="pg-empty">本局暂无收藏品。</div>')
-          + '<div class="pg-sec">📜 密文板（本局一次性 · 出发前往节点前按需贴入 · ' + cb.length + '/6 块）</div>'
-          + (cb.length
-            ? '<div class="cc-grid">' + cipherCards + '</div>'
-            : '<div class="pg-empty">当前未持有密文板（通过作战、安全屋或险路恶敌获取）。</div>')
           + '<div class="pg-sec">◈ 蚀刻章（跨局永久保留 · 已解锁 ' + mk.length + ' 枚）</div>'
           + '<div class="cc-grid">'
           + mk.map((nm) => this._colCardHTML(nm, medals[nm] || {}, true)).join('')
           + lockedCards
           + '</div>';
-        this._openPage(this._pageHeadHTML('◆ 收藏品库', '收藏品 ' + ck.length + ' 件　密文板 ' + cb.length + ' 块　蚀刻章 ' + mk.length + ' 枚', '')
+        const page=this._openPage(this._pageHeadHTML('◆ 收藏品库', '收藏品 ' + ck.length + ' 件　符材 ' + stock + ' 组　蚀刻章 ' + mk.length + ' 枚', '')
           + '<div class="pg-body"><div class="pg-main ds-scroll">' + body + '</div></div>');
+        this._bindSeals(page);
       },
 
       /** 升级版干员宽卡：叠加「主战 / ★协战」角标与特质微胶囊 */
@@ -20664,13 +20625,13 @@ Schema = (() => {
         const basePreset = allCarried ? null : (preset ? JSON.parse(JSON.stringify(preset)) : null);
 
         // 盲押机制：地图确认栏阶段不提前揭露原定年份，真正出发进场时再掷出 baseYear 并按目标分段区间结算拨动结果
-        const snap = { pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0, basePreset, shiftSteps: 0, ciphers: [], allCarried, wouldBeName, hiddenEv };
+        const snap = { pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0, basePreset, shiftSteps: 0, allCarried, wouldBeName, hiddenEv };
         if (!this._v04NodePreviews) this._v04NodePreviews = {};
         this._v04NodePreviews[pKey] = snap;
         return snap;
       },
 
-      /** 确认栏 HTML：整合「主战+协战速览」「盲押 3 年时序拨动」「一次性密文板宣告」 */
+      /** 确认栏 HTML：整合「主战+协战速览」「盲押 3 年时序拨动」「篡改符箓」 */
       _nodeConfirmHTML(type, colIdx, nodeIdx) {
         const t = String(type || '');
         const combat = isCombatNodeType(t);
@@ -20697,7 +20658,6 @@ Schema = (() => {
           const snap = this._ensureNodePreview(t, colIdx || 0, nodeIdx || 0);
           const steps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
           snap.shiftSteps = steps;
-          if (!Array.isArray(snap.ciphers)) snap.ciphers = [];
           // 盲押代价规则：第一档 ±3 年免费（所知 +0），第二档 ±6 年才增加所知 +1
           const pendingCost = Math.abs(steps) >= 2 ? 1 : 0;
           const targetNm = (snap.basePreset && snap.basePreset.name) ? snap.basePreset.name : '';
@@ -20735,24 +20695,7 @@ Schema = (() => {
             + '<button type="button" class="nc-shift-btn" data-shift="1"' + disFwd + '>' + fwdLbl + '</button>'
             + '</div></div>';
 
-          // 一次性密文板宣告区（持有至少 1 块时展示，点击切换贴入本场）
-          const ownedCiphers = (v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
-          if (ownedCiphers.length) {
-            const cCap = maxCipherSlots(v);
-            // 过滤掉已不在手头的历史勾选
-            snap.ciphers = snap.ciphers.filter((nm) => ownedCiphers.indexOf(nm) >= 0).slice(0, cCap);
-            const pills = ownedCiphers.map((nm) => {
-              const def = CIPHER_DB[nm];
-              const on = snap.ciphers.indexOf(nm) >= 0;
-              const shortNm = nm.replace(/^密文·/, '');
-              return '<button type="button" class="nc-cipher-pill' + (on ? ' on' : '') + '" data-cipher="' + this._esc(nm) + '" title="' + this._esc((def && def.简述) || nm) + '">'
-                + (on ? '✦ ' : '◇ ') + this._esc(shortNm) + '</button>';
-            }).join('');
-            cipherBox = '<div class="nc-cipher-box" id="nc-cipher-box">'
-              + '<div class="nc-cipher-top"><span>📜 密文板宣告（单场消耗）</span><span>' + snap.ciphers.length + ' / ' + cCap + '</span></div>'
-              + '<div class="nc-cipher-list">' + pills + '</div>'
-              + '</div>';
-          }
+          if(combat&&!snap.hiddenEv&&!snap.allCarried)cipherBox=this._sealPanel(v,'入战');
         }
 
         const duty=sorties(v), selected=[v._探索进程?.$基底干员,...assists].filter(Boolean);
@@ -20791,14 +20734,13 @@ Schema = (() => {
 
       _openNodeConfirm(type, colIdx, nodeIdx) {
         this._closeNodeConfirm(true);
-        // 每次新打开确认栏先将未出发节点的待生效偏移与密文勾选归零（防止遗留未结账偏移）
+        // 每次新打开确认栏先将未出发节点的待生效偏移与符箓预览归零（防止遗留未结账偏移）
         try {
           if (this._v04NodePreviews) {
             Object.keys(this._v04NodePreviews).forEach((k) => {
               const s = this._v04NodePreviews[k];
               if (s) {
                 s.shiftSteps = 0;
-                s.ciphers = [];
               }
             });
           }
@@ -20848,32 +20790,10 @@ Schema = (() => {
               : ('已预约盲押 ' + yrTxt + '（出发时按目标真实年代结算，' + costMsg + '）'));
           };
         });
-        el.querySelectorAll('[data-cipher]').forEach((btn) => {
-          btn.onclick = (e) => {
-            e.stopPropagation();
-            if (State.busyPhase === 'generating' || State.failed) return;
-            const nm = btn.getAttribute('data-cipher');
-            if (!nm) return;
-            const snap = this._ensureNodePreview(type, colIdx, nodeIdx);
-            if (!Array.isArray(snap.ciphers)) snap.ciphers = [];
-            const idxC = snap.ciphers.indexOf(nm);
-            const cCap = maxCipherSlots(readVars(this.win));
-            if (idxC >= 0) {
-              snap.ciphers.splice(idxC, 1);
-            } else {
-              if (snap.ciphers.length >= cCap) {
-                this._toast('本场最多贴入 ' + cCap + ' 块密文板（行政规训 2 件套可扩至 3 块）');
-                return;
-              }
-              snap.ciphers.push(nm);
-            }
-            el.innerHTML = this._nodeConfirmHTML(type, colIdx, nodeIdx);
-            this._bindNodeConfirmEvents(el, type, colIdx, nodeIdx);
-          };
-        });
+        this._bindSeals(el);
       },
 
-      /** 升级版进节点：盲押 3 年真实判定 + 越界惩罚特效/回滚/电毙判定 + 密文板消耗 + 家电联姻互召 */
+      /** 升级版进节点：盲押 3 年真实判定 + 越界惩罚特效/回滚/电毙判定 + 符箓触发 + 家电联姻互召 */
       _enterNode(type, colIdx, nodeIdx) {
         if (State.busyPhase === 'generating' || State.failed) return;
         try {
@@ -20969,35 +20889,7 @@ Schema = (() => {
           timeShiftNote = '\n【泰拉服务器#0 数据溢出】盲押未来超出目标年代上限（扣除 ' + lostM + ' 精液修复费，前端已扣费勿重扣；修改已被拒绝并强制回滚至原定 ' + year + ' 年）。';
         }
 
-        // 消费玩家在地图确认栏勾选的一次性密文板
-        const plantedCiphers = [];
-        let cipherRefundNote = '';
-        if (type !== '安全屋' && type !== '诡意行商' && Array.isArray(snap.ciphers) && snap.ciphers.length) {
-          const vPreC = readVars(this.win);
-          const cCap = maxCipherSlots(vPreC);
-          const cdsPreC = vPreC['收藏品'] || {};
-          const hasAdminSet = hasRelicInBag(cdsPreC, '移动城市违停罚单') && hasRelicInBag(cdsPreC, '人事部保密协议复印件');
-          writeVars(this.win, (d) => {
-            const cb = d['$密文板'] = (d['$密文板'] && typeof d['$密文板'] === 'object') ? d['$密文板'] : { 持有: [], 离场计数: 0 };
-            const bag = Array.isArray(cb.持有) ? cb.持有.slice() : [];
-            snap.ciphers.slice(0, cCap).forEach((nm) => {
-              const i = bag.indexOf(nm);
-              if (i >= 0) {
-                bag.splice(i, 1);
-                plantedCiphers.push(nm);
-              }
-            });
-            cb.持有 = bag;
-            if (hasAdminSet && plantedCiphers.length > 0) {
-              const r = d['玩家资源'] = d['玩家资源'] || {};
-              const gain = plantedCiphers.length * 4;
-              r.精液 = (Number(r.精液) || 0) + gain;
-              cipherRefundNote = '\n（《行政规训》2 件套生效：消耗 ' + plantedCiphers.length + ' 块密文板，自动返还精液 +' + gain + '，前端已入账。）';
-            }
-          });
-          if (plantedCiphers.length >= 2) this._grantMedal('密文宣告者');
-        }
-
+        let sealNote='';
         if (preset && !(typeof TUTORIAL_MODE !== 'undefined' && TUTORIAL_MODE)) {
           preset = applyYouthWeakness(preset, preset.name || '', year);
         }
@@ -21106,7 +20998,9 @@ Schema = (() => {
           sl.$出战 = isCombatNodeType(type) && !allCarried && !hiddenEv ? [base,...assists].filter(Boolean) : [];
           sl.$入战生命 = Number(d.玩家资源?.核心生命)||0;
           sl.$破防档 = 0; sl.$强袭 = false; sl.$交锋轴 = '';
-          sl.$本场密文 = plantedCiphers;
+          if(d.$密文板)d.$密文板.生效=[];
+          if(isCombatNodeType(type)&&!allCarried&&!hiddenEv&&encounter?.name)
+            sealNote=fireSeal(d,'入战',encounter.name);
           sl.$候选奇物 = relicOffers.map((r) => r.name);
           const a = d['行动'] = d['行动'] || {};
           a.额外探索 = false; a.原定目标 = ''; a.干涉轴 = '';
@@ -21174,7 +21068,7 @@ Schema = (() => {
           : (pendingNote ? pendingNote + '\n' : '') + this._sys('你携带着' + (base ? ('<' + entryName + '>') : '（孤身）') + assistTxt + '，进入了「' + type + '」节点（' + nodeId + '）。'
             + (encounter ? '\n此间遭遇了 ' + year + ' 年的<' + encounter.name + '>。' : '')
             + timeShiftNote
-            + cipherRefundNote
+            + sealNote
             + safehouseAutoHealNote
             + marriageSummonNote
             + shopOffersTxt
@@ -21236,7 +21130,7 @@ Schema = (() => {
         else if (!State.pendingLeaveNote) State.pendingLeaveNote = this._nodeLeaveNote(typeLabel);
 
         let loot;
-        writeVars(this.win,d=>{loot=commitSortie(d,d.$切片?.$nodeData || nd);});
+        writeVars(this.win,d=>{loot=commitSortie(d,d.$切片?.$nodeData || nd);if(d.$密文板)d.$密文板.生效=[];});
         if(loot&&!fin){
           const txt='源石 +'+loot.stone+'　精液 +'+loot.money;
           this._toast(txt);
@@ -21290,23 +21184,11 @@ Schema = (() => {
                 bonusNotes.push('《萨卡兹祖传欠条》抵债：精液 +10');
               }
             }
-            // 密文·公开处刑绩效考评：作战胜后额外 +8 精液
-            const curCiphers = Array.isArray((d['$切片'] || {}).$本场密文) ? d['$切片'].$本场密文 : [];
-            if (isCombatLeave && curCiphers.indexOf('密文·公开处刑绩效考评') >= 0) {
-              r.精液 = (Number(r.精液) || 0) + 8;
-              bonusNotes.push('《密文·公开处刑绩效考评》年终奖：精液 +8');
-            }
-            // 密文板补给掉落（持有上限 6 块）
-            const cb = d['$密文板'] = (d['$密文板'] && typeof d['$密文板'] === 'object') ? d['$密文板'] : { 持有: [], 离场计数: 0 };
-            if (!Array.isArray(cb.持有)) cb.持有 = [];
-            cb.离场计数 = (Number(cb.离场计数) || 0) + 1;
-            const addCipher = (reason) => {
-              if (cb.持有.length >= 6) return;
-              const nc = rollRandomCipher(cb.持有);
-              if (nc) {
-                cb.持有.push(nc);
-                bonusNotes.push(reason + '获赠密文板「' + nc + '」');
-              }
+            const cb=d.$密文板=sealBag(d);
+            cb.离场计数++;
+            const addCipher=reason=>{
+              const got=supplySeal(cb);
+              if(got)bonusNotes.push(reason+'获得'+got);
             };
             if (typeLabel === '险路恶敌' || typeLabel === '安全屋') {
               addCipher(typeLabel + '补给');

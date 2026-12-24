@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const read=f=>fs.readFileSync(f,'utf8').replaceAll('\r\n','\n');
 const game=read('index_new.js'), tut=read('tutorial_v2.js');
 new Function(game);new Function(tut);
-const core=read('src/_v04_core_data.js');
+const core=read('src/_talismans.js')+'\n'+read('src/_v04_core_data.js');
 // Check portrait routing without fetching any images.
 const {variants,pick,mode}=new Function(core+'\nreturn {variants:V04_NOBH_PORTRAIT_MAP,mode:erosionModeIn,pick:(w,r)=>{erosionMode=w.侵蚀无黑洞;return resolveV04NoBhUrl(w,r)}}')();
 const on={侵蚀无黑洞:true};
@@ -23,14 +23,44 @@ for(const bundle of [game,tut]){
  assert.ok(bundle.includes('2zpqda.webp", "c": "https://cb.wss.moe/ia880q.webp'));
 }
 const ctx=game.slice(game.indexOf('  function diffCtx('),game.indexOf('\n  }',game.indexOf('  function diffCtx('))+4);
-const {applySpecialty,sorties,arrange,commitSortie,calc,intent,medals,diffCtx}=new Function(`
+const {settleSeals,sealBag,setSeal,fireSeal,supplySeal,applySpecialty,sorties,arrange,commitSortie,calc,intent,medals,diffCtx}=new Function(`
  const FULL_LAYERS=[1,2,3,4,5],SHORT_LAYERS=[1,3,5],HIDDEN_LAYER=6,PROMOTE_COST_DEFAULT=4,State={},COMBAT_NODE_TYPES=['作战','紧急作战','险路恶敌'];
  const cleanName=String, hasNamed=(b,k)=>!!b[k],eraRanges=()=>[],YOUTH_WEAKNESS_EXEMPT=new Set();
  ${ctx}
  ${core}
- return {applySpecialty,sorties,arrange,commitSortie,calc:computeV04PoolAndBattle,intent:axisIntent,medals:MEDAL_DB,diffCtx}
+ return {settleSeals,sealBag,setSeal,fireSeal,supplySeal,applySpecialty,sorties,arrange,commitSortie,calc:computeV04PoolAndBattle,intent:axisIntent,medals:MEDAL_DB,diffCtx}
 `)();
 assert.ok(medals.平地摔);
+for(const [head,evt] of [['临阵','入战'],['授印','晋升']])for(const tail of ['故交','更衣']){
+ const actor={外貌特征:{服装描述:'原装'}};
+ const d={$密文板:{符头:[head],符尾:[tail]},玩家资源:{},干员编队:{A:actor},敌方库:{A:actor}};
+ assert.ok(setSeal(d,head,tail));
+ assert.ok(!setSeal(d,head,tail));
+ assert.ok(setSeal(d,head,tail,0));
+ assert.ok(setSeal(d,head,tail));
+ assert.equal(fireSeal(d,evt,''),'');
+ assert.equal(fireSeal(d,evt==='晋升'?'入战':'晋升','A'),'');
+ assert.ok(fireSeal(d,evt,'A').includes(tail));
+ assert.equal(fireSeal(d,evt,'A'),'');
+ assert.equal(actor.外貌特征.服装描述==='原装',tail==='故交');
+ assert.equal(d.$密文板.生效.length,1);
+}
+const late={$密文板:{符头:['临阵','临阵'],符尾:['更衣','故交']},敌方库:{}};
+setSeal(late,'临阵','更衣');setSeal(late,'临阵','故交');
+fireSeal(late,'入战','B');
+assert.equal(late.$密文板.待发.length,1);
+settleSeals(late);
+late.敌方库.B={};
+settleSeals(late);
+assert.match(late.敌方库.B.外貌特征.服装描述,/披风/);
+late.敌方库.B.外貌特征.服装描述='便装';
+settleSeals(late);
+assert.equal(late.敌方库.B.外貌特征.服装描述,'便装');
+const migrated=sealBag({$密文板:{持有:['旧一','旧二']}});
+assert.equal(migrated.符头.length,2);
+for(let i=0;i<4;i++)assert.ok(supplySeal(migrated));
+assert.equal(supplySeal(migrated),'');
+
 assert.deepEqual([0,1,2,3,4,5,6].map(d=>10-diffCtx(d).hpPenalty),[10,9,8,6,5,5,3]);
 assert.equal(intent('旧账 简介：未来轴 · 指定未来',''),'未来');
 assert.equal(intent('回忆过去的记忆','现实'),'现实');
@@ -101,16 +131,22 @@ assert.deepEqual(rows,prior);
 rows[69].enabled=false;rows[70].enabled=true;
 mode(rows,true);
 assert.ok(!rows[180].enabled&&rows[181].enabled);
-rows[126].enabled=true;
-mode(rows,true);
-assert.ok(rows[183].enabled&&!rows[126].enabled);
+assert.equal(rows.filter(r=>/^创作模式(?: · 暗示)?$/.test(r.name)).length,1);
+assert.match(rows[126].content,/目前的侵蚀表现/);
+assert.match(rows[80].content,/篡改符箓/);
+const fragment=rows[80].content.split('<%').find(x=>x.includes('var seal_info')).split('%>')[0];
+let printed='';
+new Function('getvar','print',fragment)(()=>late.$密文板,t=>{printed+=t;});
+assert.match(printed,/已触发.*目标.*B/);
+assert.match(printed,/待发.*故交/);
+assert.ok(!rows[126].content.includes('裂隙覆面'));
 assert.throws(()=>mode(rows.slice(0,179),true));
 const png=fs.readFileSync('card/集批的非线性存在v0.4a.png');
 for(const key of ['chara','ccv3']){
  const i=png.indexOf(Buffer.from('tEXt'+key+'\0'));assert.ok(i>0);
  const c=JSON.parse(Buffer.from(png.subarray(i+5+key.length,i+4+png.readUInt32BE(i-4)).toString(),'base64')).data;
  assert.equal(c.character_version,'0.4a');assert.equal(c.extensions.world,'妓程战略v0.4a');
- assert.equal(c.character_book.entries.length,184);
+ assert.equal(c.character_book.entries.length,183);
  for(const e of c.character_book.entries){
    const src=wb.entries[e.id];
    assert.equal(e.content,src.content);

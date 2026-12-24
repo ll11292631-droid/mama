@@ -341,11 +341,14 @@ Schema = (() => {
             $拨动成功: z.boolean().prefault(false),
             $待发战报: z.boolean().prefault(false),
             $已领奇物: z.boolean().prefault(false),
-            $本场密文: z.array(z.string()).prefault(() => []),
             $生效场效: z.array(z.string()).prefault(() => []),
             $候选奇物: z.array(z.string()).prefault(() => []),
           }).prefault(() => ({})),
           $密文板: z.object({
+            符头: z.array(z.string()).prefault(() => []),
+            符尾: z.array(z.string()).prefault(() => []),
+            待发: z.array(z.record(z.string(),z.string())).prefault(() => []),
+            生效: z.array(z.record(z.string(),z.string())).prefault(() => []),
             持有: z.array(z.string()).prefault(() => []),
             离场计数: z.coerce.number().prefault(0),
           }).prefault(() => ({ 持有: [], 离场计数: 0 })),
@@ -4779,7 +4782,7 @@ Schema = (() => {
     _长期总池: { 污染: { 未来: 0, 过往: 0, 现实: 0 }, 去量化: 0 },
     _探索进程: { $当前状态: 'out_of_game', $当前层数: 0, $当前位置: '未出发', $基底干员: '', $隐藏层: false, 当前时间节点: '未知', 当前互动对象: '', _晋升花费: promoteSentence(PROMOTE_COST_DEFAULT) },
     _全局资产: { 普瑞赛斯子宫液化储量: 0, 已解锁长期增益: {}, 首次通关标记: false },
-    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $本场密文: [], $生效场效: [], $候选奇物: [] },
+    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $生效场效: [], $候选奇物: [] },
     $密文板: { 持有: [], 离场计数: 0 },
     $难度: { 档位: 1, 分队: '后勤分队' },
     // 短对局开关（纯前端）：真 = 层序只走 1→3→5（跳过 2/4 层）、三轴只衰减 2 次、敌池合并、
@@ -8327,7 +8330,7 @@ Schema = (() => {
       d['$收藏品获得层'] = {};
       d['$隐藏关'] = { 海嗣: false, 月光: false, 特殊源石: false };   // 熔断/失败/通关/开新局全都过这里 → 一处复位覆盖四处
       d['行动'] = { 额外探索: false, 原定目标: '' };
-      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $本场密文: [], $生效场效: [], $候选奇物: [] };
+      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $生效场效: [], $候选奇物: [] };
       d['$密文板'] = { 持有: [], 离场计数: 0 };
       d['$地图状态'] = { 层数: 1, 每列: [], 解锁列数: 1, 当前列: 0 };
       const prog = d['_探索进程'] = (d['_探索进程'] && typeof d['_探索进程'] === 'object') ? d['_探索进程'] : {};
@@ -12112,8 +12115,10 @@ Schema = (() => {
       const cost = this._promoteCost();
       const box = this._openOverlay('<h3>⬆ 晋升（一次最多 ' + PROMOTE_MAX + ' 人 · ' + cost + ' 源石/人）</h3>'
         + '<div class="panel-row"><button class="mini-btn gold" id="ov-do">确认晋升</button><button class="mini-btn gray" id="ov-back">← 编队</button><button class="mini-btn gray" id="ov-close">关闭</button></div>'
+        + this._sealPanel(readVars(this.win),'晋升',[...this._promotePick][0]||'')
         + '<div id="ov-cards">' + this._rosterCards(true) + '</div>'
         + '<div id="ov-tip" style="color:#9aa3b0;font-size: max(11px, calc(12px + var(--fs-d, 0px)));margin-top:8px">已选 <b id="ov-count">' + (this._promotePick ? this._promotePick.size : 0) + '</b> / ' + PROMOTE_MAX + '　本次消耗 ' + cost + ' 源石/人。</div>');
+      this._bindSeals(box);
       box.querySelector('#ov-do').onclick = () => this._doPromoteConfirm();
       // 返回编队：先收起选择窗（z-index 高于整页），再重开整页编队
       box.querySelector('#ov-back').onclick = () => { this._closeOverlay(); this._renderRoster(); };
@@ -12162,7 +12167,7 @@ Schema = (() => {
       const need = keys.length * cost;
       if (stones < need) { this.win.alert('源石不足：晋升共需 ' + need + '（' + keys.length + ' 人 × ' + cost + '），当前 ' + stones + '。'); return; }
       const done = [];
-      let paid = 0;
+      let paid = 0, sealNote='';
       // 图鉴解锁态一次读好（写在 writeVars 草稿里读不到聊天变量），循环里直接用
       const dexSnap = dexRead(this.win);
       const cgPicks = [];          // [{ key, base, bucket, idx, url }] —— 本轮晋升抽到的 CG（给动画/解锁用）
@@ -12174,6 +12179,7 @@ Schema = (() => {
         paid = paidKeys.length * cost;
         d['玩家资源'].淫堕源石 = Math.max(0, (Number(d['玩家资源'].淫堕源石) || 0) - paid);
         const promList = d['玩家资源'].已晋升干员 = d['玩家资源'].已晋升干员 || [];
+        sealNote=fireSeal(d,'晋升',paidKeys[0]);
         paidKeys.forEach((k) => {
           const op = d['干员编队'][k];
           // 前端只做"晋升已发生"的标记 + 扣费，不改任何数值（数值归 AI 全权维护，避免重复修改）
@@ -12214,7 +12220,7 @@ Schema = (() => {
       const report = '晋升已生效：' + done.map((n) => '<' + n + '>').join('、') + '。'
         + '前端已扣费 ' + paid + ' 源石（' + done.length + ' 人 × ' + cost + ' 源石/人），余额 ' + after + '。淫堕源石 不再变动。'
         + '禁止再对 淫堕源石 做任何加减。'
-        + '据此改写其档案与数值，展开对应剧情。';
+        + '据此改写其档案与数值，展开对应剧情。'+sealNote;
       // 先播过场（有 CG 才出画面；整角无图的人只做一次暗场呼吸，不放任何文字）。
       // ⚠ 播完**不弹原生 alert**：那块系统对话框会正好糊在刚浮现的界面上，是最典型的"土味堆砌"，
       //   而且它抢焦点、把刚做好的交棒画面盖住。改用 _toast 一条轻提示 —— 信息一样，不打断。
@@ -13639,7 +13645,6 @@ Schema = (() => {
           S.$拨动成功 = false;
           S.$待发战报 = false;
           S.$已领奇物 = false;
-          S.$本场密文 = [];
           S.$生效场效 = [];
           S.$候选奇物 = [];
         } else {
@@ -16028,6 +16033,7 @@ Schema = (() => {
       // 重玩模式兜底：AI 越权改了经济/收藏品/蚀刻章，或新收干员不是活化 → 立刻纠正，
       // 并在下一条出站消息前置一段隐藏说明（见 _withReplayFix）。必须放在一切读变量之前。
       try { this._replayDriftCheck(); } catch (e) {}
+      if(readVars(this.win).$密文板?.生效?.some(s=>!s.落档))writeVars(this.win,settleSeals);
       this._recomputeLongPool(); // AI 可能刚写入新收藏品/改数值 → 先重算长期池
       // 失败判定：AI 回复即扣减核心生命的唯一时机。≤0 → 进入**失败锁定态**（冻结操作、留在聊天界面）。
       // ⚠ 失败后**仍然要刷新正文**（那句把人打死的叙述玩家得看得见），只是不再做节点推进类处理、

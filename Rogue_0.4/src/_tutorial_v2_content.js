@@ -98,17 +98,17 @@
     inspect() {
       return '<h4>快捷检视与编组台</h4>' + this._list([
         '<b>舞台立绘</b>：悬停或点击弹出<b>战术状态卡</b>（查看三轴抗性、特质、生效烙印；非作战期可直达出战编组台）',
-        '<b>三轴雷达</b>：悬停或点击弹出<b>四区数值构成表</b>（主战底盘 / 协战支援 / 层间沉淀 / 奇物与密文加成）',
+        '<b>三轴雷达</b>：悬停或点击弹出<b>四区数值构成表</b>（主战底盘 / 协战支援 / 层间沉淀 / 奇物加成）',
         '<b>出战编组台</b>：顶栏「出战编组」统一管理主战席与协战席；<b>作战中主目标收服前全面锁定</b>',
       ]);
     },
 
     eraShift() {
-      return '<h4>盲押时序拨动与密文板</h4>' + this._kv([
+      return '<h4>盲押时序拨动与篡改符箓</h4>' + this._kv([
         ['所知观测', '所知 ≥ 1 探明区间风险特征；所知 ≥ 3 额外感知目标特质（不剧透原年份）'],
         ['盲押 ±3/6年', '第一档 ±3 年免费（不改所知），第二档 ±6 年所知 +1；出发前可回拨退还，进场按目标真实年代结算'],
         ['越界惩罚', '押早跌破下限扣 1 生命（拒改回滚）；押晚超上限扣 8 精液；多段角色跨段无损跳变'],
-        ['密文板宣告', '出发前可选贴 1~2 块一次性高反差密文（行政规训套可贴 3 块），单场生效即消耗'],
+        ['篡改符箓', '符头定时机，符尾定效果。合符后可拆回，触发才消耗。'],
       ]) + '<div class="tut-note">长生种区间极宽容错高；极窄单点角色敢拨即必炸，请先观测风险再下手。</div>';
     },
 
@@ -200,6 +200,7 @@
           help.去量化=4; help.污染={未来:50,过往:40,现实:40}; help.协战=true;
           d.干员编队={陈:main,提丰:help}; d._探索进程.$基底干员='陈';
           d.$难度.档位=1;
+          d.$密文板=starterSeals();
         });
         try { this.R._recomputeLongPool(); this.R.refreshStats(); this.R.switchView('map_navigation'); } catch (e) {}
       },
@@ -209,9 +210,19 @@
       act:function(){this.$$('.map-node:not(.locked):not(.passed)')?.click();},
       tb:'<b>从难度 1 开始，每名干员每层最多出战三次。</b>主战和协战都算。每打一场，下一场的战力和三轴就少一成。到了下一层，次数和实力一起恢复。<br>陈和提丰现在都是 ●●●。打完这场，两人都会剩两次，同一场里多说几句话不多扣。',
       p:'<h4>本次出战</h4>●●●　全力<br>●●○　九折<br>●○○　八折，最后一次<br>○○○　休整到下一层' },
+    { jt:'试着拼一张符', f:'#node-confirm .seal-panel',
+      tb:'符头管<b>什么时候用</b>，符尾管<b>发生什么</b>。把「临阵」和「故交」拼在一起，下一战的对手就会把你当成旧相识。认识你，也可能照样拦你。<br>如果想把这段缘分留给下一位晋升的干员，把符头换成「授印」就行。<br><button data-seal-demo>试合「临阵 · 故交」</button>',
+      p:'<h4>篡改符箓</h4>在收藏品库、出发前或晋升时点「合符」。还没触发就能拆回。<br>同一次只用第一张符合条件的符。只有「更衣」会改变衣装。' },
     { jt:'第一战 · 关卡前', f:'#node-hud',
-      act:function(){if(State.currentStatus!=='event_node')this.$id('nc-go')?.click();},
-      tb:'阿米娅拦在门口，手里拿着通行名单。<br>“抱歉，名单上没有你们。我不能放你们过去。”<br>你可以和她正面交锋。不过，要是能改写她认定的事实呢？',p:'' },
+      act:function(){
+        if(State.currentStatus!=='event_node')this.$id('nc-go')?.click();
+        this.delay(120,()=>{
+          const line=this.$id('seal-greeting');
+          if(line&&readVars(this.win).$密文板?.生效?.some(s=>s.符尾==='故交'))
+            line.textContent='符纸轻轻贴上额前。她抬起头，笑了。“上次躲雨的那家面馆还开着吗？……等等，名单上怎么没有你们？”';
+        });
+      },
+      tb:'阿米娅拦在门口，手里拿着通行名单。<br><span id="seal-greeting">“抱歉，名单上没有你们。我不能放你们过去。”</span><br>你可以和她正面交锋。不过，要是能改写她认定的事实呢？',p:'' },
     { jt:'你想改哪一件事？', f:'#tactical-bar',
       tb:'选一条轴，就有一次改写故事的机会。你选的轴决定了从哪里下手。<br><b>过往</b>　出发前，阿米娅亲自把你们写进了名单。<br><b>现实</b>　从现在起，带着这枚徽章就能通行。<br><b>未来</b>　她将亲自带你们穿过这道门。<br>改写成功还能削弱她的战力，游戏里叫<b>破防</b>。',p:'' },
     { jt:'先试一次改写', f:'#tactical-bar',
@@ -460,6 +471,16 @@
         + '<div id="tut-title"></div><div id="tut-body"></div>'
         + '<div id="tut-hint">▸ 点击任意处继续</div></div>';
       overlay.onclick = (e) => {
+        const demo=e.target.closest?.('[data-seal-demo]');
+        if(demo){
+          const panel=this.$id('node-confirm')?.querySelector('.seal-panel');
+          if(panel){
+            panel.querySelector('[data-join]')?.click();
+            demo.textContent='已合符 · 下场主目标会认得你';
+            demo.disabled=true;
+          }
+          e.stopPropagation();return;
+        }
         const b=e.target.closest?.('[data-drill]');
         if(b){
           e.stopPropagation();

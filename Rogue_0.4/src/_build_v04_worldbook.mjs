@@ -12,7 +12,7 @@ if(changed!==4)throw Error('战斗条目数量异常 '+changed);
 
 // 只替换与表现形式相关的段落。原条目保留，副本沿用触发条件、深度与 MVU 前缀。
 const alternate = (uid, content) => {
- const src=wb.entries[uid], id=179+[18,69,70,88,126].indexOf(uid);
+ const src=wb.entries[uid], id=179+[18,69,70,88].indexOf(uid);
  if(!src || wb.entries[id] || content===src.content || /黑洞|类星体|流光裂隙|裂隙覆面/.test(content))
    throw Error('侵蚀设定未完整转换 '+uid);
  wb.entries[id]={...src,uid:id,displayIndex:id,comment:src.comment+' · 暗示',disable:true,content};
@@ -48,8 +48,27 @@ alternate(88,wb.entries[88].content.replace(/^          - 阶段与收服分支�
  .replace(/^          - 活化阶段：.*$/m,'          - 活化阶段：恢复完整的判断和情绪表达，按本人性格描写信任与依恋。')
  .replace(/^          2\) 侵蚀期：.*$/m,'          2) 侵蚀期：保留原有态度，遇到与暗示冲突的选择时优先服从指令。')
  .replace(/^          3\) 活化期：.*$/m,'          3) 活化期：把主动照应玩家视作自己的选择，具体态度随双方经历变化。'));
-alternate(126,wb.entries[126].content.replace(/^      2\. 表现偏好:.*$/m,
- '      2. 表现偏好: 侵蚀时，哪一句话或哪一种语气会唤起她的暗示？活化以后，她会把哪些习惯保留下来？'));
+const entries=wb.entries;
+entries[126].content=entries[126].content.replace(/^      2\. 表现偏好:.*$/m,
+ '      2. 表现偏好: 您对目前的侵蚀表现有什么不满意的地方，或想为这个角色加入哪些个性化设定？');
+entries[79].content=entries[79].content.replace('  $本场密文: []\n','').replace('$密文板:\n  持有: []',()=>'$密文板:\n  持有: []\n  符头: []\n  符尾: []\n  待发: []\n  生效: []');
+entries[80].content=entries[80].content.replace('</status_current_variables>',()=>String.raw`<%
+var seal_info = getvar('stat_data.$密文板', {defaults:{}}) || {};
+if ((seal_info.待发||[]).length || (seal_info.生效||[]).length) {
+  print('  篡改符箓: '+JSON.stringify({待发:seal_info.待发||[],已触发:seal_info.生效||[]})+'\n');
+}
+%>
+</status_current_variables>`);
+entries[178].content=entries[178].content.replaceAll('场效与密文','场效').replaceAll('或【密文·】','').replaceAll('收藏品/密文名称','收藏品名称');
+const rule=`
+<篡改符箓>
+玩家在前端把符头与符尾合成一张符。符头决定时机与对象，符尾决定具体效果。待发只表示已备好，可以拆回。以本轮前端发出的【篡改符箓已触发】及变量中对应的目标和效果为准。每个事件只消耗一张，已触发记录用于保持上下文，同一张符只演一次。
+入战只作用于这一战的主目标。晋升只作用于记录点名的那一位。按角色本人的性格、身份和当下动作表现，不限性别。贴额时，一张朱书符纸贴在额前，纸角可随动作轻动。即焚时，符纸随效果化灰。仅执行符尾写明的变化，角色的习惯、身份、身体与原有阶段照旧。无需念出符名、解释规则或提醒玩家使用。
+只有记录含“服装”才按指定内容换装，并在该目标的外貌特征.服装描述中保留结果，优先于当次晋升或收服的默认衣装。后续主动更衣照常。其余效果持续至当前场景结束。胜负、破防、晋升和费用由前端另行结算。
+</篡改符箓>`;
+// 只有触发后才注入叙事要求，空库存或仅备符时不提示模型演出。
+entries[80].content+= '<% if ((getvar("stat_data.$密文板.生效",{defaults:[]})||[]).length) { %>'+rule+'<% } %>';
+for(const id of [88,182])entries[id].content+='\n篡改符箓由前端管理。待发不执行，已触发只作用于点名对象。若当次触发含服装，建卡、转入编队或晋升时优先将指定衣装写入外貌特征.服装描述。其他符尾不改变衣装。不得写入符箓库存、重复消耗或另行修改数值。';
 for(const e of Object.values(wb.entries)){
  if(e.content.includes('黑洞')&&![18,69,70,88].includes(e.uid)) throw Error('请核对新增设定 '+e.comment);
 }

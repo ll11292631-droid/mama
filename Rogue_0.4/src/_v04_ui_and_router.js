@@ -254,16 +254,14 @@
     .dp-foot { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px;
       border-top: 1px solid rgba(145,175,220,.2); background: rgba(8,12,20,.88); font-size: 11.5px; color: #9db4d4; }
 
-    /* ── 3.8 密文板宣告选条（#node-confirm 内）& 收藏品库密文卡/未解锁蚀刻章 ── */
-    .nc-cipher-box { background: rgba(14,19,31,.86); border: 1px solid rgba(176,140,245,.34);
-      border-left: 2px solid #b88cff; border-radius: 4px; padding: 7px 9px; margin-top: 5px; font-size: 11px; color: #d8d0f5; }
-    .nc-cipher-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-weight: 700; color: #d6b8ff; }
-    .nc-cipher-list { display: flex; flex-wrap: wrap; gap: 5px; }
-    .nc-cipher-pill { padding: 3px 8px; border-radius: 3px; font-size: 10.5px; cursor: pointer;
-      background: rgba(42,32,68,.78); color: #d8c8ff; border: 1px solid rgba(176,140,245,.36); transition: .14s; }
-    .nc-cipher-pill:hover { border-color: #ffd25c; color: #fff; }
-    .nc-cipher-pill.on { background: linear-gradient(120deg, rgba(168,108,255,.42), rgba(255,200,90,.24));
-      border-color: #ffd25c; color: #fff; font-weight: 700; box-shadow: 0 0 10px rgba(176,120,255,.32); }
+    .seal-panel {color:#e6ddcd; background:#1b1922; border-left:3px solid #cd6550; padding:8px 12px; margin:6px 0; font-size:12px; line-height:1.55; flex-shrink:0}
+    .seal-line {display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:space-between;margin:4px 0}
+    .seal-line b,.seal-preview {color:#ffdb9c}
+    .seal-line span {flex:1;min-width:95px}
+    .seal-line button,.seal-line select {background:#282833;color:#f6dec1;border:1px solid #826453;padding:5px 8px;border-radius:4px;cursor:pointer;font:inherit}
+    .seal-line [data-join] {background:#8a362e;color:#fff6d4}
+    .seal-panel small {color:#b5adc1;font-size:11px}
+
     .cc-card.cipher { border-color: rgba(182,130,255,.52) !important; box-shadow: inset 0 0 16px rgba(154,96,255,.14); }
     .cc-card.cipher::before { background: linear-gradient(90deg, #b884ff, #ffd25c); }
     .cc-card.medal-locked { opacity: .52; filter: grayscale(.65); border-style: dashed !important; }
@@ -2025,9 +2023,7 @@
           if (hasRelicInBag(cds, '人事部考勤打卡机')) pCost = Math.max(1, pCost - 1);
           prog._晋升花费 = promoteSentence(pCost);
 
-          // 开局随机配发 1 块一次性密文板，供玩家在地图确认栏按需贴入节点
-          const initCipher = rollRandomCipher([]);
-          d['$密文板'] = { 持有: initCipher ? [initCipher] : [], 离场计数: 0 };
+          d.$密文板=starterSeals();
         });
         this._recomputeLongPool();
         return { 档位: lv, 分队: squad, 备注: notes, ctx, delta };
@@ -2091,26 +2087,62 @@
           + '<span class="cc-foot">' + tags.join('') + '</span></span></div>';
       },
 
-      /** 升级版收藏品库页：收藏品（长期）+ 一次性密文板（单场贴入）+ 跨局蚀刻章图鉴（含未解锁目标） */
+      _sealPanel(v,context='',target=''){
+        const b=sealBag(v),cap=maxCipherSlots(v),esc=x=>this._esc(x);
+        if(!sealCount(b)&&!b.生效.length&&context)return '';
+        const select=part=>'<label>'+part+' <select data-part="'+part+'">'+[...new Set(b[part])].map(n=>
+          '<option value="'+esc(n)+'">'+esc(n)+' ×'+b[part].filter(x=>x===n).length+'</option>').join('')+'</select></label>';
+        const next=b.待发.find(s=>s.事件===context);
+        return '<div class="seal-panel" data-context="'+esc(context)+'" data-target="'+esc(target)+'">'+
+          '<div class="seal-line"><b>篡改符箓</b><span>待发 '+b.待发.length+'/'+cap+'　库存 '+sealCount(b)+'/6</span></div>'+
+          b.待发.map((s,i)=>'<div class="seal-line"><span>'+(s===next?'◆ '+(target?esc(target)+' · ':''):'')+esc(sealText(s))+'</span>'+
+            '<button type="button" data-undo="'+i+'">拆回</button></div>').join('')+
+          (b.符头.length&&b.待发.length<cap?'<div class="seal-line">'+select('符头')+' ＋ '+select('符尾')+
+            '<button type="button" data-join>合符</button></div><div class="seal-preview"></div>':'')+
+          (sealCount(b)?'<small>按顺序触发，每次只用第一张符合条件的符。</small>':'<small>作战与安全屋可补充符头和符尾。</small>')+
+          b.生效.map(s=>'<div>已用 · '+esc(s.目标+'　'+s.符头+'·'+s.符尾)+'</div>').join('')+'</div>';
+      },
+      _bindSeals(root){
+        const el=root?.querySelector('.seal-panel');
+        if(!el)return;
+        const {context,target}=el.dataset;
+        const select=p=>el.querySelector('[data-part="'+p+'"]')?.value;
+        const preview=()=>{
+          const s=joinSeal(select('符头'),select('符尾'));
+          if(s)el.querySelector('.seal-preview').textContent=sealText(s)+' ['+s.表现+']';
+        };
+        preview();
+        el.onchange=preview;
+        el.onclick=e=>{
+          e.stopPropagation();
+          const btn=e.target.closest('button');
+          if(!btn||State.failed||State.busyPhase==='generating'||this._replayOn())return;
+          const idx=Number(btn.dataset.undo??-1);
+          const old=el._queued[idx];
+          let ok=false;
+          writeVars(this.win,d=>{
+            ok=setSeal(d,old?.符头||select('符头'),old?.符尾||select('符尾'),idx);
+          });
+          const v=readVars(this.win);
+          if(ok&&idx<0&&sealBag(v).待发.length>=2)this._grantMedal('合符者');
+          if(!ok)this._toast('材料或符位已变化，请重新选择');
+          el.outerHTML=this._sealPanel(v,context,target);
+          this._bindSeals(root);
+        };
+        el._queued=sealBag(readVars(this.win)).待发;
+      },
       _renderCollectPage() {
         const v = readVars(this.win);
         const cols = v['收藏品'] || {};
-        const medals = v['蚀刻章'] || {};
-        const cb = (v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
+        const medals = {...v['蚀刻章']};
+        if(medals.密文宣告者){
+          medals.合符者=medals.合符者||{...medals.密文宣告者,描述:MEDAL_DB.合符者.描述};
+          delete medals.密文宣告者;
+        }
+        const stock=sealCount(sealBag(v));
         const ck = Object.keys(cols);
         const mk = Object.keys(medals);
         const lockedMedals = Object.keys(MEDAL_DB).filter((nm) => !hasNamed(medals, nm));
-
-        const cipherCards = cb.map((nm) => {
-          const def = CIPHER_DB[nm];
-          return '<div class="cc-card cipher">'
-            + '<span class="cc-icon" style="background:linear-gradient(135deg,#b57cff,#58359e)">❖</span>'
-            + '<span class="cc-meta"><span class="cc-nm">' + this._esc(nm) + '</span>'
-            + (def ? '<span class="cc-eff">' + this._esc(def.简述) + '</span>' : '')
-            + '<span class="cc-foot"><em class="cc-tag">' + this._esc((def && def.稀有度) || '妙想') + '</em>'
-            + (def && def.标签 ? '<em class="cc-tag">' + this._esc(def.标签) + '</em>' : '')
-            + '<em class="cc-tag active-on">出发前可选贴入 · 单场生效</em></span></span></div>';
-        }).join('');
 
         const lockedCards = lockedMedals.map((nm) => {
           const def = MEDAL_DB[nm];
@@ -2121,21 +2153,18 @@
             + '<span class="cc-foot"><em class="cc-tag">' + this._esc(def.标签) + '</em><em class="cc-tag">未解锁</em></span></span></div>';
         }).join('');
 
-        const body = '<div class="pg-sec">🧺 收藏品（本局常驻 · ' + ck.length + ' 件）</div>'
+        const body = this._sealPanel(v)+'<div class="pg-sec">🧺 收藏品（本局常驻 · ' + ck.length + ' 件）</div>'
           + (ck.length
             ? '<div class="cc-grid">' + ck.map((nm) => this._colCardHTML(nm, cols[nm] || {}, false)).join('') + '</div>'
             : '<div class="pg-empty">本局暂无收藏品。</div>')
-          + '<div class="pg-sec">📜 密文板（本局一次性 · 出发前往节点前按需贴入 · ' + cb.length + '/6 块）</div>'
-          + (cb.length
-            ? '<div class="cc-grid">' + cipherCards + '</div>'
-            : '<div class="pg-empty">当前未持有密文板（通过作战、安全屋或险路恶敌获取）。</div>')
           + '<div class="pg-sec">◈ 蚀刻章（跨局永久保留 · 已解锁 ' + mk.length + ' 枚）</div>'
           + '<div class="cc-grid">'
           + mk.map((nm) => this._colCardHTML(nm, medals[nm] || {}, true)).join('')
           + lockedCards
           + '</div>';
-        this._openPage(this._pageHeadHTML('◆ 收藏品库', '收藏品 ' + ck.length + ' 件　密文板 ' + cb.length + ' 块　蚀刻章 ' + mk.length + ' 枚', '')
+        const page=this._openPage(this._pageHeadHTML('◆ 收藏品库', '收藏品 ' + ck.length + ' 件　符材 ' + stock + ' 组　蚀刻章 ' + mk.length + ' 枚', '')
           + '<div class="pg-body"><div class="pg-main ds-scroll">' + body + '</div></div>');
+        this._bindSeals(page);
       },
 
       /** 升级版干员宽卡：叠加「主战 / ★协战」角标与特质微胶囊 */
@@ -2365,13 +2394,13 @@
         const basePreset = allCarried ? null : (preset ? JSON.parse(JSON.stringify(preset)) : null);
 
         // 盲押机制：地图确认栏阶段不提前揭露原定年份，真正出发进场时再掷出 baseYear 并按目标分段区间结算拨动结果
-        const snap = { pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0, basePreset, shiftSteps: 0, ciphers: [], allCarried, wouldBeName, hiddenEv };
+        const snap = { pKey, type, layer, col: colIdx || 0, seq: nodeIdx || 0, basePreset, shiftSteps: 0, allCarried, wouldBeName, hiddenEv };
         if (!this._v04NodePreviews) this._v04NodePreviews = {};
         this._v04NodePreviews[pKey] = snap;
         return snap;
       },
 
-      /** 确认栏 HTML：整合「主战+协战速览」「盲押 3 年时序拨动」「一次性密文板宣告」 */
+      /** 确认栏 HTML：整合「主战+协战速览」「盲押 3 年时序拨动」「篡改符箓」 */
       _nodeConfirmHTML(type, colIdx, nodeIdx) {
         const t = String(type || '');
         const combat = isCombatNodeType(t);
@@ -2398,7 +2427,6 @@
           const snap = this._ensureNodePreview(t, colIdx || 0, nodeIdx || 0);
           const steps = Math.max(-2, Math.min(2, Math.trunc(Number(snap.shiftSteps) || 0)));
           snap.shiftSteps = steps;
-          if (!Array.isArray(snap.ciphers)) snap.ciphers = [];
           // 盲押代价规则：第一档 ±3 年免费（所知 +0），第二档 ±6 年才增加所知 +1
           const pendingCost = Math.abs(steps) >= 2 ? 1 : 0;
           const targetNm = (snap.basePreset && snap.basePreset.name) ? snap.basePreset.name : '';
@@ -2436,24 +2464,7 @@
             + '<button type="button" class="nc-shift-btn" data-shift="1"' + disFwd + '>' + fwdLbl + '</button>'
             + '</div></div>';
 
-          // 一次性密文板宣告区（持有至少 1 块时展示，点击切换贴入本场）
-          const ownedCiphers = (v['$密文板'] && Array.isArray(v['$密文板'].持有)) ? v['$密文板'].持有 : [];
-          if (ownedCiphers.length) {
-            const cCap = maxCipherSlots(v);
-            // 过滤掉已不在手头的历史勾选
-            snap.ciphers = snap.ciphers.filter((nm) => ownedCiphers.indexOf(nm) >= 0).slice(0, cCap);
-            const pills = ownedCiphers.map((nm) => {
-              const def = CIPHER_DB[nm];
-              const on = snap.ciphers.indexOf(nm) >= 0;
-              const shortNm = nm.replace(/^密文·/, '');
-              return '<button type="button" class="nc-cipher-pill' + (on ? ' on' : '') + '" data-cipher="' + this._esc(nm) + '" title="' + this._esc((def && def.简述) || nm) + '">'
-                + (on ? '✦ ' : '◇ ') + this._esc(shortNm) + '</button>';
-            }).join('');
-            cipherBox = '<div class="nc-cipher-box" id="nc-cipher-box">'
-              + '<div class="nc-cipher-top"><span>📜 密文板宣告（单场消耗）</span><span>' + snap.ciphers.length + ' / ' + cCap + '</span></div>'
-              + '<div class="nc-cipher-list">' + pills + '</div>'
-              + '</div>';
-          }
+          if(combat&&!snap.hiddenEv&&!snap.allCarried)cipherBox=this._sealPanel(v,'入战');
         }
 
         const duty=sorties(v), selected=[v._探索进程?.$基底干员,...assists].filter(Boolean);
@@ -2492,14 +2503,13 @@
 
       _openNodeConfirm(type, colIdx, nodeIdx) {
         this._closeNodeConfirm(true);
-        // 每次新打开确认栏先将未出发节点的待生效偏移与密文勾选归零（防止遗留未结账偏移）
+        // 每次新打开确认栏先将未出发节点的待生效偏移与符箓预览归零（防止遗留未结账偏移）
         try {
           if (this._v04NodePreviews) {
             Object.keys(this._v04NodePreviews).forEach((k) => {
               const s = this._v04NodePreviews[k];
               if (s) {
                 s.shiftSteps = 0;
-                s.ciphers = [];
               }
             });
           }
@@ -2549,32 +2559,10 @@
               : ('已预约盲押 ' + yrTxt + '（出发时按目标真实年代结算，' + costMsg + '）'));
           };
         });
-        el.querySelectorAll('[data-cipher]').forEach((btn) => {
-          btn.onclick = (e) => {
-            e.stopPropagation();
-            if (State.busyPhase === 'generating' || State.failed) return;
-            const nm = btn.getAttribute('data-cipher');
-            if (!nm) return;
-            const snap = this._ensureNodePreview(type, colIdx, nodeIdx);
-            if (!Array.isArray(snap.ciphers)) snap.ciphers = [];
-            const idxC = snap.ciphers.indexOf(nm);
-            const cCap = maxCipherSlots(readVars(this.win));
-            if (idxC >= 0) {
-              snap.ciphers.splice(idxC, 1);
-            } else {
-              if (snap.ciphers.length >= cCap) {
-                this._toast('本场最多贴入 ' + cCap + ' 块密文板（行政规训 2 件套可扩至 3 块）');
-                return;
-              }
-              snap.ciphers.push(nm);
-            }
-            el.innerHTML = this._nodeConfirmHTML(type, colIdx, nodeIdx);
-            this._bindNodeConfirmEvents(el, type, colIdx, nodeIdx);
-          };
-        });
+        this._bindSeals(el);
       },
 
-      /** 升级版进节点：盲押 3 年真实判定 + 越界惩罚特效/回滚/电毙判定 + 密文板消耗 + 家电联姻互召 */
+      /** 升级版进节点：盲押 3 年真实判定 + 越界惩罚特效/回滚/电毙判定 + 符箓触发 + 家电联姻互召 */
       _enterNode(type, colIdx, nodeIdx) {
         if (State.busyPhase === 'generating' || State.failed) return;
         try {
@@ -2670,35 +2658,7 @@
           timeShiftNote = '\n【泰拉服务器#0 数据溢出】盲押未来超出目标年代上限（扣除 ' + lostM + ' 精液修复费，前端已扣费勿重扣；修改已被拒绝并强制回滚至原定 ' + year + ' 年）。';
         }
 
-        // 消费玩家在地图确认栏勾选的一次性密文板
-        const plantedCiphers = [];
-        let cipherRefundNote = '';
-        if (type !== '安全屋' && type !== '诡意行商' && Array.isArray(snap.ciphers) && snap.ciphers.length) {
-          const vPreC = readVars(this.win);
-          const cCap = maxCipherSlots(vPreC);
-          const cdsPreC = vPreC['收藏品'] || {};
-          const hasAdminSet = hasRelicInBag(cdsPreC, '移动城市违停罚单') && hasRelicInBag(cdsPreC, '人事部保密协议复印件');
-          writeVars(this.win, (d) => {
-            const cb = d['$密文板'] = (d['$密文板'] && typeof d['$密文板'] === 'object') ? d['$密文板'] : { 持有: [], 离场计数: 0 };
-            const bag = Array.isArray(cb.持有) ? cb.持有.slice() : [];
-            snap.ciphers.slice(0, cCap).forEach((nm) => {
-              const i = bag.indexOf(nm);
-              if (i >= 0) {
-                bag.splice(i, 1);
-                plantedCiphers.push(nm);
-              }
-            });
-            cb.持有 = bag;
-            if (hasAdminSet && plantedCiphers.length > 0) {
-              const r = d['玩家资源'] = d['玩家资源'] || {};
-              const gain = plantedCiphers.length * 4;
-              r.精液 = (Number(r.精液) || 0) + gain;
-              cipherRefundNote = '\n（《行政规训》2 件套生效：消耗 ' + plantedCiphers.length + ' 块密文板，自动返还精液 +' + gain + '，前端已入账。）';
-            }
-          });
-          if (plantedCiphers.length >= 2) this._grantMedal('密文宣告者');
-        }
-
+        let sealNote='';
         if (preset && !(typeof TUTORIAL_MODE !== 'undefined' && TUTORIAL_MODE)) {
           preset = applyYouthWeakness(preset, preset.name || '', year);
         }
@@ -2807,7 +2767,9 @@
           sl.$出战 = isCombatNodeType(type) && !allCarried && !hiddenEv ? [base,...assists].filter(Boolean) : [];
           sl.$入战生命 = Number(d.玩家资源?.核心生命)||0;
           sl.$破防档 = 0; sl.$强袭 = false; sl.$交锋轴 = '';
-          sl.$本场密文 = plantedCiphers;
+          if(d.$密文板)d.$密文板.生效=[];
+          if(isCombatNodeType(type)&&!allCarried&&!hiddenEv&&encounter?.name)
+            sealNote=fireSeal(d,'入战',encounter.name);
           sl.$候选奇物 = relicOffers.map((r) => r.name);
           const a = d['行动'] = d['行动'] || {};
           a.额外探索 = false; a.原定目标 = ''; a.干涉轴 = '';
@@ -2875,7 +2837,7 @@
           : (pendingNote ? pendingNote + '\n' : '') + this._sys('你携带着' + (base ? ('<' + entryName + '>') : '（孤身）') + assistTxt + '，进入了「' + type + '」节点（' + nodeId + '）。'
             + (encounter ? '\n此间遭遇了 ' + year + ' 年的<' + encounter.name + '>。' : '')
             + timeShiftNote
-            + cipherRefundNote
+            + sealNote
             + safehouseAutoHealNote
             + marriageSummonNote
             + shopOffersTxt
@@ -2937,7 +2899,7 @@
         else if (!State.pendingLeaveNote) State.pendingLeaveNote = this._nodeLeaveNote(typeLabel);
 
         let loot;
-        writeVars(this.win,d=>{loot=commitSortie(d,d.$切片?.$nodeData || nd);});
+        writeVars(this.win,d=>{loot=commitSortie(d,d.$切片?.$nodeData || nd);if(d.$密文板)d.$密文板.生效=[];});
         if(loot&&!fin){
           const txt='源石 +'+loot.stone+'　精液 +'+loot.money;
           this._toast(txt);
@@ -2991,23 +2953,11 @@
                 bonusNotes.push('《萨卡兹祖传欠条》抵债：精液 +10');
               }
             }
-            // 密文·公开处刑绩效考评：作战胜后额外 +8 精液
-            const curCiphers = Array.isArray((d['$切片'] || {}).$本场密文) ? d['$切片'].$本场密文 : [];
-            if (isCombatLeave && curCiphers.indexOf('密文·公开处刑绩效考评') >= 0) {
-              r.精液 = (Number(r.精液) || 0) + 8;
-              bonusNotes.push('《密文·公开处刑绩效考评》年终奖：精液 +8');
-            }
-            // 密文板补给掉落（持有上限 6 块）
-            const cb = d['$密文板'] = (d['$密文板'] && typeof d['$密文板'] === 'object') ? d['$密文板'] : { 持有: [], 离场计数: 0 };
-            if (!Array.isArray(cb.持有)) cb.持有 = [];
-            cb.离场计数 = (Number(cb.离场计数) || 0) + 1;
-            const addCipher = (reason) => {
-              if (cb.持有.length >= 6) return;
-              const nc = rollRandomCipher(cb.持有);
-              if (nc) {
-                cb.持有.push(nc);
-                bonusNotes.push(reason + '获赠密文板「' + nc + '」');
-              }
+            const cb=d.$密文板=sealBag(d);
+            cb.离场计数++;
+            const addCipher=reason=>{
+              const got=supplySeal(cb);
+              if(got)bonusNotes.push(reason+'获得'+got);
             };
             if (typeLabel === '险路恶敌' || typeLabel === '安全屋') {
               addCipher(typeLabel + '补给');

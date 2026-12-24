@@ -293,6 +293,16 @@
 
   applyV04AxesCalibration();
   applyV04OfficialFallbackPortraits();
+  // 修正原版图链中「初雪」0b(原误放活化) 与 0c(原误放黑洞侵蚀) 放反的遗留 bug
+  try {
+    if (typeof ROUGE_PORTRAIT_CHART !== 'undefined' && ROUGE_PORTRAIT_CHART && ROUGE_PORTRAIT_CHART['初雪'] && ROUGE_PORTRAIT_CHART['初雪']['0']) {
+      const s0 = ROUGE_PORTRAIT_CHART['初雪']['0'];
+      if (s0.b === 'https://cb.wss.moe/ia880q.webp' && s0.c === 'https://cb.wss.moe/2zpqda.webp') {
+        s0.b = 'https://cb.wss.moe/2zpqda.webp';
+        s0.c = 'https://cb.wss.moe/ia880q.webp';
+      }
+    }
+  } catch (e) {}
 
   /**
    * 侵蚀态（b 阶段）无黑洞立绘映射与图床前缀（自由 a 与活化 c 不变）：
@@ -301,7 +311,90 @@
    *   · 任意一项未填或 404 时，舞台自动静默回退到原黑洞图，支持分批上传渐进生效。
    */
   const V04_NOBH_BASE_URL = '';
-  const V04_NOBH_PORTRAIT_MAP = {};
+  const V04_NOBH_PORTRAIT_MAP = {
+    "阿米娅": {"0":"https://cb.wss.moe/8639qf.webp","1":"https://cb.wss.moe/m62d4p.webp"},
+    "艾雅法拉": {"0":"https://cb.wss.moe/s3ptj0.webp"},
+    "安洁莉娜": {"0":"https://cb.wss.moe/1tfmas.webp"},
+    "白金": {"0":"https://cb.wss.moe/8o6ew9.webp"},
+    "白面鸮": {"0":"https://cb.wss.moe/zywdba.webp","1":"https://cb.wss.moe/8aojee.webp"},
+    "斥罪": {"0":"https://cb.wss.moe/4v17ns.webp"},
+    "初雪": {"0":"https://cb.wss.moe/klexv8.webp"},
+    "德克萨斯": {"0":"https://cb.wss.moe/qskhbi.webp"},
+    "豆苗": {"0":"https://cb.wss.moe/f2fnmh.webp"},
+    "多萝西": {"0":"https://cb.wss.moe/j0wl4i.webp"},
+    "风笛": {"0":"https://cb.wss.moe/x3j8qb.webp"},
+    "芙兰卡": {"0":"https://cb.wss.moe/hwulhf.webp"},
+    "海沫": {"0":"https://cb.wss.moe/3tpqif.webp"},
+    "寒灾霜星": {"0":"https://cb.wss.moe/0yjnl3.webp","-1":"https://cb.wss.moe/ehjs6p.webp"},
+    "黑": {"0":"https://cb.wss.moe/0antej.webp"},
+    "黑冠特蕾西娅": {"0":"https://cb.wss.moe/syy49c.webp"},
+    "鸿雪": {"0":"https://cb.wss.moe/dy4btp.webp"},
+    "煌": {"0":"https://cb.wss.moe/csxwnv.webp"},
+    "杰西卡": {"0":"https://cb.wss.moe/a7nu7o.webp"},
+    "洁尔佩塔": {"0":"https://cb.wss.moe/682tjs.webp"},
+    "颉": {"0":"https://cb.wss.moe/ed856t.webp"},
+    "惊蛰": {"0":"https://cb.wss.moe/hcyxqa.webp"},
+    "均": {"0":"https://cb.wss.moe/9p625c.webp"},
+    "卡莱莎": {"0":"https://cb.wss.moe/8fj1eh.webp"},
+    "凯尔希": {"0":"https://cb.wss.moe/0ikfbg.webp","-1":"https://cb.wss.moe/tx8xsm.webp"},
+    "克莱门莎": {"0":"https://cb.wss.moe/yvl8pp.webp"},
+    "空": {"0":"https://cb.wss.moe/gufeyg.webp"},
+    "空弦": {"0":"https://cb.wss.moe/gd6keg.webp"},
+    "拉普兰德": {"0":"https://cb.wss.moe/jivin1.webp"},
+    "菈玛莲": {"0":"https://cb.wss.moe/cfcoyc.webp"},
+    "莱伊": {"0":"https://cb.wss.moe/imd24o.webp"},
+    "蓝毒": {"0":"https://cb.wss.moe/8sed3t.webp"},
+    "雷蛇": {"0":"https://cb.wss.moe/8v51c5.webp"},
+    "蕾缪安": {"0":"https://cb.wss.moe/d7s0io.webp","-1":"https://cb.wss.moe/2qhbiq.webp"},
+    "林雨霞": {"0":"https://cb.wss.moe/tt21fs.webp"},
+    "铃兰": {"0":"https://cb.wss.moe/rywp94.webp","1":"https://cb.wss.moe/82xz35.webp","-1":"https://cb.wss.moe/d8i5br.webp"},
+    "令": {"0":"https://cb.wss.moe/69e18m.webp"},
+    "蔓德拉": {"0":"https://cb.wss.moe/kxb9t2.webp"},
+    "玫兰莎": {"0":"https://cb.wss.moe/p7qsdh.webp"},
+    "迷迭香": {"0":"https://cb.wss.moe/fku640.webp","1":"https://cb.wss.moe/yfk1f1.webp","-1":"https://cb.wss.moe/zpj7om.webp"},
+    "魔王": {"0":"https://cb.wss.moe/hdvjlc.webp"},
+    "莫斯提马": {"0":"https://cb.wss.moe/0h26d1.webp"},
+    "缪尔赛思": {"0":"https://cb.wss.moe/d2z0nl.webp"},
+    "能天使": {"0":"https://cb.wss.moe/yu4x77.webp","-1":"https://cb.wss.moe/r3d9y9.webp"},
+    "泥岩": {"0":"https://cb.wss.moe/d0j576.webp"},
+    "琴柳": {"0":"https://cb.wss.moe/4qrc93.webp"},
+    "忍冬": {"0":"https://cb.wss.moe/1h8spv.webp"},
+    "森蚺": {"0":"https://cb.wss.moe/m402zy.webp"},
+    "深靛": {"0":"https://cb.wss.moe/lnsbl3.webp"},
+    "狮蝎": {"0":"https://cb.wss.moe/xz7ybw.webp"},
+    "史尔特尔": {"0":"https://cb.wss.moe/p4iuit.webp"},
+    "黍": {"0":"https://cb.wss.moe/yu44g2.webp"},
+    "霜星": {"0":"https://cb.wss.moe/jybrtz.webp","-1":"https://cb.wss.moe/ehjs6p.webp"},
+    "水月": {"0":"https://cb.wss.moe/kwy6v1.webp"},
+    "斯卡蒂": {"0":"https://cb.wss.moe/6ovaab.webp"},
+    "死芒": {"0":"https://cb.wss.moe/nhkqf0.webp"},
+    "塑心": {"0":"https://cb.wss.moe/vylvxj.webp","-1":"https://cb.wss.moe/hm4b0o.webp"},
+    "桃金娘": {"0":"https://cb.wss.moe/jujrfg.webp"},
+    "提丰": {"0":"https://cb.wss.moe/xvsjhl.webp"},
+    "天火": {"0":"https://cb.wss.moe/vln058.webp"},
+    "薇薇安娜": {"0":"https://cb.wss.moe/re3zpg.webp","-1":"https://cb.wss.moe/tlmx8v.webp"},
+    "苇草": {"0":"https://cb.wss.moe/iharbp.webp"},
+    "温蒂": {"0":"https://cb.wss.moe/32ipfe.webp"},
+    "巫恋": {"0":"https://cb.wss.moe/8dubpr.webp","1":"https://cb.wss.moe/1ecfcx.webp"},
+    "夕": {"0":"https://cb.wss.moe/dybo3f.webp"},
+    "希尔达": {"0":"https://cb.wss.moe/ts2o60.webp"},
+    "锡兰": {"0":"https://cb.wss.moe/rs5twl.webp"},
+    "晓歌": {"0":"https://cb.wss.moe/zgpvao.webp"},
+    "星极": {"0":"https://cb.wss.moe/whnglv.webp"},
+    "星源": {"0":"https://cb.wss.moe/nsk8wx.webp"},
+    "絮雨": {"0":"https://cb.wss.moe/2wfvfq.webp","-1":"https://cb.wss.moe/pn9et7.webp"},
+    "亚叶": {"0":"https://cb.wss.moe/673bs0.webp"},
+    "遥": {"0":"https://cb.wss.moe/xtb9px.webp"},
+    "夜魔": {"0":"https://cb.wss.moe/zqvif6.webp"},
+    "夜莺": {"0":"https://cb.wss.moe/768qiz.webp","-1":"https://cb.wss.moe/dqtfwk.webp"},
+    "伊内丝": {"0":"https://cb.wss.moe/p4eh1s.webp"},
+    "幽灵鲨": {"0":"https://cb.wss.moe/c9s9o1.webp"},
+    "羽毛笔": {"0":"https://cb.wss.moe/opoib0.webp"},
+    "终曲阿米娅": {"0":"https://cb.wss.moe/bhlulc.webp"},
+    "浊心斯卡蒂": {"0":"https://cb.wss.moe/24iz7b.webp"},
+    "mon3tr": {"0":"https://cb.wss.moe/pqjugi.webp"},
+    "W": {"0":"https://cb.wss.moe/ucmdlu.webp"},
+  };
   function resolveV04NoBhUrl(win, r) {
     try {
       if (!r || !r.url || !r.base || r.suffix !== 'b' || r.official) return '';

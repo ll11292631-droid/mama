@@ -308,6 +308,8 @@
     .ps-slot.on img.ps-main { pointer-events: auto; cursor: pointer;
       transition: filter .22s ease, transform .22s ease; }
     .ps-slot.on img.ps-main:hover { filter: brightness(1.06) drop-shadow(0 0 12px rgba(255,210,92,.32)); }
+    #gal-nobh-toggle.on { border-color: rgba(255,210,92,.78) !important; color: #ffd875 !important;
+      background: rgba(68,54,22,.88) !important; box-shadow: 0 0 10px rgba(255,210,92,.22); }
 
     /* ── 5. 通用战术浮窗底座（立绘检视卡 & 雷达构成明细卡）── */
     .v04-pop { position: fixed; z-index: 485; width: min(342px, 88vw);
@@ -443,6 +445,16 @@
         return;
       }
       const roleKey = entry.key;
+      // 若开启侵蚀无黑洞但目标图尚未上传（404），静默回退到原黑洞图，杜绝裂图
+      if (entry.fallbackUrl) {
+        img.onerror = () => {
+          if (img.dataset.fbUsed === '1') return;
+          img.dataset.fbUsed = '1';
+          img.src = entry.fallbackUrl;
+          const sh = slotEl.querySelector('img.ps-shadow');
+          if (sh) sh.src = entry.fallbackUrl;
+        };
+      }
       img.onmouseenter = () => {
         try {
           if (this.win && this.win.matchMedia && this.win.matchMedia('(hover: hover)').matches) {
@@ -470,6 +482,41 @@
           st.id = 'v04-style';
           st.textContent = V04_CSS;
           doc.head.appendChild(st);
+        }
+        // 在聊天框左上角「看画工具」追加「侵蚀无黑洞」开关按钮（仅切换 b 阶段，自由/活化不变）
+        const cgTools = doc.getElementById('gal-cg-tools');
+        if (cgTools && !doc.getElementById('gal-nobh-toggle')) {
+          const nbBtn = doc.createElement('button');
+          nbBtn.id = 'gal-nobh-toggle';
+          nbBtn.type = 'button';
+          nbBtn.className = 'gal-cg-btn';
+          const syncNbBtn = () => {
+            const on = !!(typeof uiPrefRead === 'function' && (uiPrefRead(this.win) || {}).侵蚀无黑洞);
+            nbBtn.classList.toggle('on', on);
+            nbBtn.textContent = on ? '◉ 无洞' : '◐ 黑洞';
+          };
+          nbBtn.onclick = (ev) => {
+            try { ev.stopPropagation(); } catch (e) {}
+            const cur = !!(typeof uiPrefRead === 'function' && (uiPrefRead(this.win) || {}).侵蚀无黑洞);
+            const next = !cur;
+            try { if (typeof uiPrefUpdate === 'function') uiPrefUpdate(this.win, (p) => { p.侵蚀无黑洞 = next; }); } catch (e) {}
+            syncNbBtn();
+            // 热刷新当前舞台在场立绘，立刻反映切换
+            try {
+              const keys = (PortraitStage.slots || []).map((s) => (s && s.key) || '').filter(Boolean);
+              const lit = PortraitStage.litKey || '';
+              if (keys.length) {
+                PortraitStage.slots = [null, null];
+                PortraitStage.litKey = '';
+                keys.forEach((k) => PortraitStage.add(k, this.win));
+                if (lit) PortraitStage.litKey = lit;
+                PortraitStage.render();
+              }
+            } catch (e) {}
+            this._toast(next ? '已切换：侵蚀立绘无黑洞模式（缺图自动回退）' : '已切换：侵蚀立绘原版黑洞模式');
+          };
+          syncNbBtn();
+          cgTools.appendChild(nbBtn);
         }
         // 在 #chat-input-area 前插入作战战术选轴&强袭胶囊栏
         const area = doc.getElementById('chat-input-area');

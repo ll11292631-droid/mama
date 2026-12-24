@@ -153,9 +153,29 @@ repOnce(
 );
 
 repOnce(
-  `    if (r.url && r.base && r.suffix && !r.official) { try { Dex.mark(win, r.base, r.bucket, r.suffix); } catch (e) {} }`,
-  `    if (r.url && r.base && r.suffix && (!r.official || r.allowDex)) { try { Dex.mark(win, r.base, r.bucket, r.suffix); } catch (e) {} }`,
-  '③c _portraitShow 允许 12 位官方全身占位解锁 0a/0b/0c 图鉴'
+  `    if (r.url && r.base && r.suffix && !r.official) { try { Dex.mark(win, r.base, r.bucket, r.suffix); } catch (e) {} }
+    return r;`,
+  `    if (r.url && r.base && r.suffix && (!r.official || r.allowDex)) { try { Dex.mark(win, r.base, r.bucket, r.suffix); } catch (e) {} }
+    if (typeof resolveV04NoBhUrl === 'function') {
+      const nb = resolveV04NoBhUrl(win, r);
+      if (nb && nb !== r.url) { r.fallbackUrl = r.url; r.url = nb; }
+    }
+    return r;`,
+  '③c _portraitShow 允许 12 位官方全身占位解锁 0a/0b/0c 图鉴并接入侵蚀无黑洞切换'
+);
+
+repOnce(
+  `        const entry = {
+          key: nameKey, url,
+          large: res.size === 'large', small: res.size === 'small',
+          official: !!res.official,       // 官方初始全身立绘：1.4 倍画幅 + 腿脚出框（见 _setSlot / CSS）
+        };`,
+  `        const entry = {
+          key: nameKey, url, fallbackUrl: res.fallbackUrl || '',
+          large: res.size === 'large', small: res.size === 'small',
+          official: !!res.official,       // 官方初始全身立绘：1.4 倍画幅 + 腿脚出框（见 _setSlot / CSS）
+        };`,
+  '③d PortraitStage.add 透传 fallbackUrl 保障无黑洞缺图静默回退'
 );
 
 // 4. 在 rebuildAllDerived() 后注入 _v04_core_data.js，并在创意工坊 applyCustomPool 中合入自定义特质与奇物

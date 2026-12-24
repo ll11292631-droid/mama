@@ -294,6 +294,29 @@
   applyV04AxesCalibration();
   applyV04OfficialFallbackPortraits();
 
+  /**
+   * 侵蚀态（b 阶段）无黑洞立绘映射与图床前缀（自由 a 与活化 c 不变）：
+   *   · 方式 A（目录型图床，如 GitHub/jsDelivr）：填写 V04_NOBH_BASE_URL（末尾带 /），自动按 <角色>/<档位>b.webp 拼链；
+   *   · 方式 B（短链图床，如 cb.wss.moe）：按 V04_NOBH_PORTRAIT_MAP['角色名']['0'] = 'https://...' 填入；
+   *   · 任意一项未填或 404 时，舞台自动静默回退到原黑洞图，支持分批上传渐进生效。
+   */
+  const V04_NOBH_BASE_URL = '';
+  const V04_NOBH_PORTRAIT_MAP = {};
+  function resolveV04NoBhUrl(win, r) {
+    try {
+      if (!r || !r.url || !r.base || r.suffix !== 'b' || r.official) return '';
+      if (typeof uiPrefRead !== 'function') return '';
+      if (!(uiPrefRead(win) || {}).侵蚀无黑洞) return '';
+      const bKey = String(r.bucket != null ? r.bucket : '0');
+      const hit = (V04_NOBH_PORTRAIT_MAP[r.base] && V04_NOBH_PORTRAIT_MAP[r.base][bKey]) || '';
+      if (hit) return hit;
+      if (V04_NOBH_BASE_URL) {
+        return V04_NOBH_BASE_URL + encodeURIComponent(r.base) + '/' + encodeURIComponent(bKey + 'b.webp');
+      }
+      return '';
+    } catch (e) { return ''; }
+  }
+
   function getOperatorTraits(nameOrKey, opRec) {
     const base = cleanName(String(nameOrKey || ''));
     const set = new Set();

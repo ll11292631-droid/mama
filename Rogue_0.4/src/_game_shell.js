@@ -11981,7 +11981,7 @@ Schema = (() => {
       }).join('');
       const head = this._pageHeadHTML('📖 图鉴',
         bases.length + ' 位角色　已收 ' + allGot + ' / ' + allN,
-        '<button class="mini-btn gray" id="dex-back" style="display:none">← 全部</button>');
+        '<button class="mini-btn gray" id="dex-nobh-toggle" type="button"></button> <button class="mini-btn gray" id="dex-back" style="display:none">← 全部</button>');
       const pg = this._openPage(head
         + '<div class="pg-body"><div class="pg-main ds-scroll" id="pg-main">'
         + '<div id="dex-list" class="dex-grid">' + cards + '</div>'
@@ -11990,6 +11990,7 @@ Schema = (() => {
       pg.querySelectorAll('#dex-list .dex-card').forEach((el) => {
         el.onclick = () => this._showDexDetail(el.getAttribute('data-base'));
       });
+      this._paintErosionMode();
       const back = pg.querySelector('#dex-back');
       if (back) back.onclick = () => this._showDexDetail('');
     },
@@ -12032,7 +12033,7 @@ Schema = (() => {
             + '<div class="dex-tiles">' + cells.map((s) => {
                 const un = artUn[b + s] === true;
                 return '<div class="dex-tile art' + (un ? '' : ' lock') + '">'
-                  + '<img src="' + this._esc(e[s]) + '" alt="" loading="lazy">'
+                  + (s==='b'?'<img data-erosion="'+this._esc(e[s])+'" data-bucket="'+b+'" alt="" loading="lazy">':'<img src="' + this._esc(e[s]) + '" alt="" loading="lazy">')
                   + '<span class="dt-tag">' + (un ? this._esc(this._dexStageLabel(s)) : '未解锁') + '</span></div>';
               }).join('') + '</div></div>';
         });
@@ -12061,6 +12062,7 @@ Schema = (() => {
           + '<span class="dxs-m">' + st.cgGot + ' / ' + st.cgN + '</span></div>' + html);
       }
 
+      det.dataset.base=name;
       det.innerHTML = '<div class="dex-head-op">'
         + '<img src="' + this._esc(opAva(name)) + '" alt="" loading="lazy">'
         + '<span class="dh-nm">' + this._esc(name) + '</span>'
@@ -12071,6 +12073,7 @@ Schema = (() => {
       list.style.display = 'none';
       det.style.display = '';
       if (back) back.style.display = '';
+      this._paintErosionMode();
       try { const m = doc.getElementById('pg-main'); if (m) m.scrollTop = 0; } catch (e) {}
     },
 

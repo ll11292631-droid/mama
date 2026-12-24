@@ -384,11 +384,60 @@
     "mon3tr": {"0":"https://cb.wss.moe/pqjugi.webp"},
     "W": {"0":"https://cb.wss.moe/ucmdlu.webp"},
   };
+  // 世界书本身保存选择，所有绑定它的聊天读取同一份状态。
+  const erosionPairs = ['剧情世界观','选开','选开2','[mvu_update]变量更新规则','创作模式'];
+  function erosionModeIn(entries, next) {
+    const pairs=erosionPairs.map(name=>[name,name+' · 暗示'].map(label=>{
+      const hits=entries.filter(e=>e.name===label);
+      if(hits.length!==1)throw Error('请检查 0.4a 世界书条目「'+label+'」');
+      return hits[0];
+    }));
+    // 原书的“选开”和“选开2”是可选分支，保留玩家启用的分支，不复活已关闭的条目。
+    if(typeof next==='boolean'){
+      for(const [a,b] of pairs){
+        const active=a.enabled||b.enabled;
+        a.enabled=active&&!next;
+        b.enabled=active&&next;
+      }
+    }
+    const standard=pairs.some(([a])=>a.enabled), alt=pairs.some(([,b])=>b.enabled);
+    if(standard===alt)throw Error('侵蚀条目开关不一致，请检查世界书');
+    return alt;
+  }
+
+  let erosionMode;
+  async function erosionBook(next) {
+    if(typeof TUTORIAL_MODE!=='undefined'&&TUTORIAL_MODE)return next??erosionMode??false;
+    const book=getCharWorldbookNames('current')?.primary;
+    if(!book)throw Error('当前角色卡未绑定主世界书');
+    // 原生接口只改配对条目的 disable，保留自定义字段和工坊扩展。
+    const ctx=typeof SillyTavern==='undefined'?null:
+      (SillyTavern.loadWorldInfo?SillyTavern:SillyTavern.getContext?.());
+    if(ctx?.loadWorldInfo&&ctx?.saveWorldInfo){
+      const raw=await ctx.loadWorldInfo(book);
+      const data=structuredClone(raw);
+      const entries=Object.values(data.entries).map(e=>({
+        name:e.comment, get enabled(){return !e.disable;},set enabled(on){e.disable=!on;}
+      }));
+      const mode=erosionModeIn(entries,next);
+      if(next!==undefined){
+        await ctx.saveWorldInfo(book,data,true);
+        try{ctx.reloadWorldInfoEditor?.(book);}catch{}
+      }
+      return mode;
+    }
+    if(next===undefined)return erosionModeIn(await getWorldbook(book));
+    const saved=await updateWorldbookWith(book,rows=>{
+      erosionModeIn(rows,next);
+      return rows;
+    },{render:'immediate'});
+    return erosionModeIn(saved);
+  }
+
   function resolveV04NoBhUrl(win, r) {
     try {
       if (!r || !r.url || !r.base || r.suffix !== 'b' || r.official) return '';
-      if (typeof uiPrefRead !== 'function') return '';
-      if (!(uiPrefRead(win) || {}).侵蚀无黑洞) return '';
+      if (!erosionMode) return '';
       const bKey = String(r.bucket != null ? r.bucket : '0');
       const hit = (V04_NOBH_PORTRAIT_MAP[r.base] && V04_NOBH_PORTRAIT_MAP[r.base][bKey]) || '';
       if (hit) return hit;

@@ -3946,11 +3946,60 @@ Schema = (() => {
     "mon3tr": {"0":"https://cb.wss.moe/pqjugi.webp"},
     "W": {"0":"https://cb.wss.moe/ucmdlu.webp"},
   };
+  // 世界书本身保存选择，所有绑定它的聊天读取同一份状态。
+  const erosionPairs = ['剧情世界观','选开','选开2','[mvu_update]变量更新规则','创作模式'];
+  function erosionModeIn(entries, next) {
+    const pairs=erosionPairs.map(name=>[name,name+' · 暗示'].map(label=>{
+      const hits=entries.filter(e=>e.name===label);
+      if(hits.length!==1)throw Error('请检查 0.4a 世界书条目「'+label+'」');
+      return hits[0];
+    }));
+    // 原书的“选开”和“选开2”是可选分支，保留玩家启用的分支，不复活已关闭的条目。
+    if(typeof next==='boolean'){
+      for(const [a,b] of pairs){
+        const active=a.enabled||b.enabled;
+        a.enabled=active&&!next;
+        b.enabled=active&&next;
+      }
+    }
+    const standard=pairs.some(([a])=>a.enabled), alt=pairs.some(([,b])=>b.enabled);
+    if(standard===alt)throw Error('侵蚀条目开关不一致，请检查世界书');
+    return alt;
+  }
+
+  let erosionMode;
+  async function erosionBook(next) {
+    if(typeof TUTORIAL_MODE!=='undefined'&&TUTORIAL_MODE)return next??erosionMode??false;
+    const book=getCharWorldbookNames('current')?.primary;
+    if(!book)throw Error('当前角色卡未绑定主世界书');
+    // 原生接口只改配对条目的 disable，保留自定义字段和工坊扩展。
+    const ctx=typeof SillyTavern==='undefined'?null:
+      (SillyTavern.loadWorldInfo?SillyTavern:SillyTavern.getContext?.());
+    if(ctx?.loadWorldInfo&&ctx?.saveWorldInfo){
+      const raw=await ctx.loadWorldInfo(book);
+      const data=structuredClone(raw);
+      const entries=Object.values(data.entries).map(e=>({
+        name:e.comment, get enabled(){return !e.disable;},set enabled(on){e.disable=!on;}
+      }));
+      const mode=erosionModeIn(entries,next);
+      if(next!==undefined){
+        await ctx.saveWorldInfo(book,data,true);
+        try{ctx.reloadWorldInfoEditor?.(book);}catch{}
+      }
+      return mode;
+    }
+    if(next===undefined)return erosionModeIn(await getWorldbook(book));
+    const saved=await updateWorldbookWith(book,rows=>{
+      erosionModeIn(rows,next);
+      return rows;
+    },{render:'immediate'});
+    return erosionModeIn(saved);
+  }
+
   function resolveV04NoBhUrl(win, r) {
     try {
       if (!r || !r.url || !r.base || r.suffix !== 'b' || r.official) return '';
-      if (typeof uiPrefRead !== 'function') return '';
-      if (!(uiPrefRead(win) || {}).侵蚀无黑洞) return '';
+      if (!erosionMode) return '';
       const bKey = String(r.bucket != null ? r.bucket : '0');
       const hit = (V04_NOBH_PORTRAIT_MAP[r.base] && V04_NOBH_PORTRAIT_MAP[r.base][bKey]) || '';
       if (hit) return hit;
@@ -13942,7 +13991,7 @@ Schema = (() => {
       }).join('');
       const head = this._pageHeadHTML('📖 图鉴',
         bases.length + ' 位角色　已收 ' + allGot + ' / ' + allN,
-        '<button class="mini-btn gray" id="dex-back" style="display:none">← 全部</button>');
+        '<button class="mini-btn gray" id="dex-nobh-toggle" type="button"></button> <button class="mini-btn gray" id="dex-back" style="display:none">← 全部</button>');
       const pg = this._openPage(head
         + '<div class="pg-body"><div class="pg-main ds-scroll" id="pg-main">'
         + '<div id="dex-list" class="dex-grid">' + cards + '</div>'
@@ -13951,6 +14000,7 @@ Schema = (() => {
       pg.querySelectorAll('#dex-list .dex-card').forEach((el) => {
         el.onclick = () => this._showDexDetail(el.getAttribute('data-base'));
       });
+      this._paintErosionMode();
       const back = pg.querySelector('#dex-back');
       if (back) back.onclick = () => this._showDexDetail('');
     },
@@ -13993,7 +14043,7 @@ Schema = (() => {
             + '<div class="dex-tiles">' + cells.map((s) => {
                 const un = artUn[b + s] === true;
                 return '<div class="dex-tile art' + (un ? '' : ' lock') + '">'
-                  + '<img src="' + this._esc(e[s]) + '" alt="" loading="lazy">'
+                  + (s==='b'?'<img data-erosion="'+this._esc(e[s])+'" data-bucket="'+b+'" alt="" loading="lazy">':'<img src="' + this._esc(e[s]) + '" alt="" loading="lazy">')
                   + '<span class="dt-tag">' + (un ? this._esc(this._dexStageLabel(s)) : '未解锁') + '</span></div>';
               }).join('') + '</div></div>';
         });
@@ -14022,6 +14072,7 @@ Schema = (() => {
           + '<span class="dxs-m">' + st.cgGot + ' / ' + st.cgN + '</span></div>' + html);
       }
 
+      det.dataset.base=name;
       det.innerHTML = '<div class="dex-head-op">'
         + '<img src="' + this._esc(opAva(name)) + '" alt="" loading="lazy">'
         + '<span class="dh-nm">' + this._esc(name) + '</span>'
@@ -14032,6 +14083,7 @@ Schema = (() => {
       list.style.display = 'none';
       det.style.display = '';
       if (back) back.style.display = '';
+      this._paintErosionMode();
       try { const m = doc.getElementById('pg-main'); if (m) m.scrollTop = 0; } catch (e) {}
     },
 
@@ -18677,6 +18729,47 @@ Schema = (() => {
     };
 
     // ── 2. 注入 CSS 与战术输入栏钩子 ──
+    let switching=false;
+    Router._paintErosionMode=function(){
+      const doc=this.win.document, on=!!erosionMode;
+      for(const b of doc.querySelectorAll('#gal-nobh-toggle,#dex-nobh-toggle')){
+        b.disabled=switching;
+        b.classList.toggle('on',on);
+        b.textContent=(b.id==='dex-nobh-toggle'?'侵蚀 · ':'')+(on?'无洞':'黑洞');
+        b.title=on?'切回原版立绘与叙事':'切换无黑洞版立绘与催眠叙事';
+        b.setAttribute('aria-label',b.title);
+        b.setAttribute('aria-pressed',String(on));
+        b.onclick=ev=>{ev.stopPropagation();this._syncErosionMode(true);};
+      }
+      // 只换图片地址，不重画图鉴或改变解锁标记、滚动位置。
+      const detail=doc.getElementById('dex-detail');
+      for(const img of detail?.querySelectorAll('img[data-erosion]')||[]){
+        const original=img.dataset.erosion;
+        const alt=resolveV04NoBhUrl(this.win,{base:detail.dataset.base,bucket:img.dataset.bucket,suffix:'b',url:original});
+        const target=alt||original;
+        if(img.getAttribute('src')===target)continue;
+        img.onerror=()=>{img.onerror=null;if(alt)img.src=original;};
+        img.src=target;
+      }
+    };
+    Router._syncErosionMode=async function(toggle=false){
+      if(switching)return;
+      switching=true;
+      this._paintErosionMode();
+      try{
+        const current=toggle&&erosionMode===undefined?await erosionBook():erosionMode;
+        erosionMode=await erosionBook(toggle?!current:undefined);
+        PortraitStage.refresh(this.win);
+        if(toggle)this._toast(erosionMode?'侵蚀 · 催眠暗示':'侵蚀 · 原版');
+      }catch(err){
+        console.warn('[0.4a] 侵蚀设定同步失败',err);
+        if(toggle)this._toast('切换失败，请检查 0.4a 主世界书和酒馆助手');
+      }finally{
+        switching=false;
+        this._paintErosionMode();
+      }
+    };
+
     const origRenderBaseUI = Router.renderBaseUI.bind(Router);
     Router.renderBaseUI = function () {
       origRenderBaseUI();
@@ -18695,26 +18788,9 @@ Schema = (() => {
           nbBtn.id = 'gal-nobh-toggle';
           nbBtn.type = 'button';
           nbBtn.className = 'gal-cg-btn';
-          const syncNbBtn = () => {
-            const on = !!(typeof uiPrefRead === 'function' && (uiPrefRead(this.win) || {}).侵蚀无黑洞);
-            nbBtn.classList.toggle('on', on);
-            nbBtn.textContent = on ? '无洞' : '黑洞';
-            nbBtn.title = on ? '切回原版侵蚀立绘' : '使用无黑洞版侵蚀立绘';
-            nbBtn.setAttribute('aria-label', nbBtn.title);
-            nbBtn.setAttribute('aria-pressed', String(on));
-          };
-          nbBtn.onclick = (ev) => {
-            try { ev.stopPropagation(); } catch (e) {}
-            const cur = !!(typeof uiPrefRead === 'function' && (uiPrefRead(this.win) || {}).侵蚀无黑洞);
-            const next = !cur;
-            try { if (typeof uiPrefUpdate === 'function') uiPrefUpdate(this.win, (p) => { p.侵蚀无黑洞 = next; }); } catch (e) {}
-            syncNbBtn();
-            PortraitStage.refresh(this.win);
-            this._toast(next ? '已切换：侵蚀立绘无黑洞模式（缺图自动回退）' : '已切换：侵蚀立绘原版黑洞模式');
-          };
-          syncNbBtn();
           cgTools.appendChild(nbBtn);
         }
+        this._syncErosionMode();
         // 在 #chat-input-area 前插入作战战术选轴&强袭胶囊栏
         const area = doc.getElementById('chat-input-area');
         if (area && area.parentNode && !doc.getElementById('tactical-bar')) {

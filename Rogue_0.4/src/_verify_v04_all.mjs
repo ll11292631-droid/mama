@@ -6,7 +6,7 @@ const game=read('index_new.js'), tut=read('tutorial_v2.js');
 new Function(game);new Function(tut);
 const core=read('src/_v04_core_data.js');
 // Check portrait routing without fetching any images.
-const {variants,pick}=new Function('uiPrefRead',core+'\nreturn {variants:V04_NOBH_PORTRAIT_MAP,pick:resolveV04NoBhUrl}')((win)=>win);
+const {variants,pick,mode}=new Function(core+'\nreturn {variants:V04_NOBH_PORTRAIT_MAP,mode:erosionModeIn,pick:(w,r)=>{erosionMode=w.侵蚀无黑洞;return resolveV04NoBhUrl(w,r)}}')();
 const on={侵蚀无黑洞:true};
 assert.ok(Object.values(variants).flatMap(Object.values).length>=98);
 for(const [base,rows] of Object.entries(variants)){
@@ -90,12 +90,32 @@ v.玩家资源.核心生命=5;assert.deepEqual(commitSortie(v,{节点编号:'L1C
 v.收藏品={'谢拉格暖炉炭盆':{}};battle();
 const wb=JSON.parse(read('worldbook/妓程战略v0.4a.json'));
 assert.equal(Object.values(wb.entries).filter(x=>x.content.includes('战斗奖励由前端')).length,4);
+const rows=Object.values(wb.entries).map(e=>({name:e.comment,enabled:!e.disable,content:e.content}));
+const prior=structuredClone(rows);
+assert.equal(mode(rows),false);
+assert.equal(mode(rows,true),true);
+assert.ok(!rows.some(e=>e.enabled&&/黑洞|类星体|流光裂隙|裂隙覆面|低位压制/.test(e.content)));
+assert.equal(rows.filter(e=>e.enabled&&e.name.endsWith(' · 暗示')).length,3);
+assert.equal(mode(rows,false),false);
+assert.deepEqual(rows,prior);
+rows[69].enabled=false;rows[70].enabled=true;
+mode(rows,true);
+assert.ok(!rows[180].enabled&&rows[181].enabled);
+rows[126].enabled=true;
+mode(rows,true);
+assert.ok(rows[183].enabled&&!rows[126].enabled);
+assert.throws(()=>mode(rows.slice(0,179),true));
 const png=fs.readFileSync('card/集批的非线性存在v0.4a.png');
 for(const key of ['chara','ccv3']){
  const i=png.indexOf(Buffer.from('tEXt'+key+'\0'));assert.ok(i>0);
  const c=JSON.parse(Buffer.from(png.subarray(i+5+key.length,i+4+png.readUInt32BE(i-4)).toString(),'base64')).data;
  assert.equal(c.character_version,'0.4a');assert.equal(c.extensions.world,'妓程战略v0.4a');
- assert.equal(c.character_book.entries.length,179);
+ assert.equal(c.character_book.entries.length,184);
+ for(const e of c.character_book.entries){
+   const src=wb.entries[e.id];
+   assert.equal(e.content,src.content);
+   assert.equal(e.enabled,!src.disable);
+ }
  const scripts=c.extensions.tavern_helper.scripts;
  for(const [j,code] of [[1,game],[3,read('jczl_workshop.js')],[4,tut]]){
    assert.ok(scripts[j].enabled);assert.ok(scripts[j].content.replaceAll('\r\n','\n')===code);

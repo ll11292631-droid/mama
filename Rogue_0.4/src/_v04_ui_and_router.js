@@ -467,6 +467,47 @@
     };
 
     // ── 2. 注入 CSS 与战术输入栏钩子 ──
+    let switching=false;
+    Router._paintErosionMode=function(){
+      const doc=this.win.document, on=!!erosionMode;
+      for(const b of doc.querySelectorAll('#gal-nobh-toggle,#dex-nobh-toggle')){
+        b.disabled=switching;
+        b.classList.toggle('on',on);
+        b.textContent=(b.id==='dex-nobh-toggle'?'侵蚀 · ':'')+(on?'无洞':'黑洞');
+        b.title=on?'切回原版立绘与叙事':'切换无黑洞版立绘与催眠叙事';
+        b.setAttribute('aria-label',b.title);
+        b.setAttribute('aria-pressed',String(on));
+        b.onclick=ev=>{ev.stopPropagation();this._syncErosionMode(true);};
+      }
+      // 只换图片地址，不重画图鉴或改变解锁标记、滚动位置。
+      const detail=doc.getElementById('dex-detail');
+      for(const img of detail?.querySelectorAll('img[data-erosion]')||[]){
+        const original=img.dataset.erosion;
+        const alt=resolveV04NoBhUrl(this.win,{base:detail.dataset.base,bucket:img.dataset.bucket,suffix:'b',url:original});
+        const target=alt||original;
+        if(img.getAttribute('src')===target)continue;
+        img.onerror=()=>{img.onerror=null;if(alt)img.src=original;};
+        img.src=target;
+      }
+    };
+    Router._syncErosionMode=async function(toggle=false){
+      if(switching)return;
+      switching=true;
+      this._paintErosionMode();
+      try{
+        const current=toggle&&erosionMode===undefined?await erosionBook():erosionMode;
+        erosionMode=await erosionBook(toggle?!current:undefined);
+        PortraitStage.refresh(this.win);
+        if(toggle)this._toast(erosionMode?'侵蚀 · 催眠暗示':'侵蚀 · 原版');
+      }catch(err){
+        console.warn('[0.4a] 侵蚀设定同步失败',err);
+        if(toggle)this._toast('切换失败，请检查 0.4a 主世界书和酒馆助手');
+      }finally{
+        switching=false;
+        this._paintErosionMode();
+      }
+    };
+
     const origRenderBaseUI = Router.renderBaseUI.bind(Router);
     Router.renderBaseUI = function () {
       origRenderBaseUI();
@@ -485,26 +526,9 @@
           nbBtn.id = 'gal-nobh-toggle';
           nbBtn.type = 'button';
           nbBtn.className = 'gal-cg-btn';
-          const syncNbBtn = () => {
-            const on = !!(typeof uiPrefRead === 'function' && (uiPrefRead(this.win) || {}).侵蚀无黑洞);
-            nbBtn.classList.toggle('on', on);
-            nbBtn.textContent = on ? '无洞' : '黑洞';
-            nbBtn.title = on ? '切回原版侵蚀立绘' : '使用无黑洞版侵蚀立绘';
-            nbBtn.setAttribute('aria-label', nbBtn.title);
-            nbBtn.setAttribute('aria-pressed', String(on));
-          };
-          nbBtn.onclick = (ev) => {
-            try { ev.stopPropagation(); } catch (e) {}
-            const cur = !!(typeof uiPrefRead === 'function' && (uiPrefRead(this.win) || {}).侵蚀无黑洞);
-            const next = !cur;
-            try { if (typeof uiPrefUpdate === 'function') uiPrefUpdate(this.win, (p) => { p.侵蚀无黑洞 = next; }); } catch (e) {}
-            syncNbBtn();
-            PortraitStage.refresh(this.win);
-            this._toast(next ? '已切换：侵蚀立绘无黑洞模式（缺图自动回退）' : '已切换：侵蚀立绘原版黑洞模式');
-          };
-          syncNbBtn();
           cgTools.appendChild(nbBtn);
         }
+        this._syncErosionMode();
         // 在 #chat-input-area 前插入作战战术选轴&强袭胶囊栏
         const area = doc.getElementById('chat-input-area');
         if (area && area.parentNode && !doc.getElementById('tactical-bar')) {

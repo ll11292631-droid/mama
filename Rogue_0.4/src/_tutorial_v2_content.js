@@ -172,7 +172,7 @@
       p: TutPanel.topBar() },
 
     { jt: '演练航线概览', f: '#root',
-      tb: '本轮沙盒演练采用<b>双层六节点</b>浓缩航线：<br>'
+      tb: '本轮沙盒演练采用<b>双层六步</b>浓缩航线：<br>'
         + '<b>第 1 层</b>：作战 → 不期而遇 → 诡意行商<br>'
         + '<b>第 2 层</b>：闲暇娱乐 → 安全屋 → 险路恶敌',
       p: TutPanel.nodes() },
@@ -193,7 +193,9 @@
     { jt: '层间航线图与协战挂载', f: '.map-node',
       act: function () {
         State.currentLayer = 1;
+        State.mapCache=null;
         writeVars(this.win, (d) => {
+          d.$地图状态=this.R._genMap();d._探索进程.$当前层数=1;
           if (d['玩家资源']) d['玩家资源'].所知 = 3;
           const main=this._sampleOp('陈',false), help=this._sampleOp('提丰',true);
           main.去量化=4; main.污染={未来:21,过往:68,现实:51};
@@ -204,10 +206,14 @@
         });
         try { this.R._recomputeLongPool(); this.R.refreshStats(); this.R.switchView('map_navigation'); } catch (e) {}
       },
-      tb:'从左往右走。第一站是作战，点开它，看看谁跟你去。',p:TutPanel.nodes() },
+      tb:'从左往右走。第一步选哪一格，会决定下一步能去哪儿。',p:TutPanel.nodes() },
 
+    { jt:'试试两条路', f:'.map-inner',
+      act:function(){this.R._closeNodeConfirm(true);},
+      tb:'每次只能沿箭头走一格。先比一比，走哪条路才能碰到<b>不期而遇</b>？<br><button data-path="0">上路 · 作战</button> <button data-path="1">下路 · 闲暇娱乐</button><div id="path-answer">点一下看后面的路，预览不算出发。</div>',
+      p:'亮线通往还能去的地方，暗下去的节点会错过。金线记着走过的路。<br>正式探索时点节点就能预览，再点一次收起。按「出发前往」才会确定路线。' },
     { jt:'出发前，看看名字旁的圆点', f:'#node-confirm',
-      act:function(){this.$$('.map-node:not(.locked):not(.passed)')?.click();},
+      act:function(){this.R._closeNodeConfirm(true);this.$$('.map-node[data-col="0"][data-idx="0"]')?.click();},
       tb:'<b>从难度 1 开始，每名干员每层最多出战三次。</b>主战和协战都算。每打一场，下一场的战力和三轴就少一成。到了下一层，次数和实力一起恢复。<br>陈和提丰现在都是 ●●●。打完这场，两人都会剩两次，同一场里多说几句话不多扣。',
       p:'<h4>本次出战</h4>●●●　全力<br>●●○　九折<br>●○○　八折，最后一次<br>○○○　休整到下一层' },
     { jt:'试着拼一张符', f:'#node-confirm .seal-panel',
@@ -471,6 +477,14 @@
         + '<div id="tut-title"></div><div id="tut-body"></div>'
         + '<div id="tut-hint">▸ 点击任意处继续</div></div>';
       overlay.onclick = (e) => {
+        const trial=e.target.closest?.('[data-path]');
+        if(trial){
+          e.stopPropagation();
+          const i=Number(trial.dataset.path);
+          this.R._drawMapLinks(State.mapCache,{col:0,idx:i,type:i?'闲暇娱乐':'作战'});
+          this.$id('path-answer').textContent=i?'下路能去作战或闲暇娱乐。上面的不期而遇变暗了。':'上路能去不期而遇，也能继续作战。演习就走上路。';
+          return;
+        }
         const demo=e.target.closest?.('[data-seal-demo]');
         if(demo){
           const panel=this.$id('node-confirm')?.querySelector('.seal-panel');

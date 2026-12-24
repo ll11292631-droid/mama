@@ -2502,6 +2502,7 @@
       },
 
       _openNodeConfirm(type, colIdx, nodeIdx) {
+        if(!this._routeAllowed(type,colIdx,nodeIdx))return;
         this._closeNodeConfirm(true);
         // 每次新打开确认栏先将未出发节点的待生效偏移与符箓预览归零（防止遗留未结账偏移）
         try {
@@ -2521,6 +2522,7 @@
         el.innerHTML = this._nodeConfirmHTML(type, colIdx, nodeIdx);
         doc.body.appendChild(el);
         State.nodeConfirm = { key: type + '|' + colIdx + '|' + nodeIdx, type: type, col: colIdx, idx: nodeIdx };
+        this._drawMapLinks(State.mapCache);
         this._bindNodeConfirmEvents(el, type, colIdx, nodeIdx);
       },
 
@@ -2565,6 +2567,7 @@
       /** 升级版进节点：盲押 3 年真实判定 + 越界惩罚特效/回滚/电毙判定 + 符箓触发 + 家电联姻互召 */
       _enterNode(type, colIdx, nodeIdx) {
         if (State.busyPhase === 'generating' || State.failed) return;
+        if(State.currentStatus!=='map_navigation'||!this._routeAllowed(type,colIdx,nodeIdx))return;
         try {
           const lp = Number((readVars(this.win)['_探索进程'] || {}).$当前层数);
           if (isFinite(lp) && lp > 0 && lp !== Number(State.currentLayer)) {
@@ -2864,7 +2867,8 @@
           try { this._uiAlert('AI 还在回复，等它说完再离开节点。', '稍等').catch(() => {}); } catch (e) {}
           return;
         }
-        if (State.leavingNode) return;
+        if (State.currentStatus!=='event_node') return;
+        if (State.leavingNode && !(typeof TUTORIAL_MODE!=='undefined'&&TUTORIAL_MODE)) return;
         State.leavingNode = true;
         setTimeout(() => { State.leavingNode = false; }, 800);
         try { this._abortNodeLoading(); } catch (e) {}
@@ -2887,12 +2891,12 @@
           this._v04PendingRelicNote = '';
         }
 
-        let out = this._resolveClear();
-        if (out.kind === 'advance') {
-          const hiddenOn = !!((vBefore['_探索进程'] || {}).$隐藏层);
-          if (!hiddenOn && this._nextLayer(Number(out.layer) || State.currentLayer) >= HIDDEN_LAYER) {
-            out = { kind: 'finish', layer: out.layer };
-          }
+        // _resolveClear 已区分第 5/6 层中途和终点。
+        const out=this._resolveClear();
+        const leaving=vBefore.$切片?.$nodeData||nd;
+        if(!leaving||!this._routeAllowed(leaving.type,leaving.col,leaving.seq)){
+          State.leavingNode=false;
+          return;
         }
         const fin = out.kind === 'finish';
         if (fin || out.kind === 'enterHidden') State.pendingLeaveNote = '';
@@ -3018,7 +3022,7 @@
           State.currentLayer = 1;
           State.mapCache = null;
           writeVars(this.win, (d) => {
-            this._archiveChronicleDraft(d, runTid);
+            this._archiveChronicleInto(d, archived>0?runTid:'');
             this._resetRunScopedDraft(d);
             if (d['_全局资产']) d['_全局资产'].首次通关标记 = true;
             if (typeof TUTORIAL_MODE !== 'undefined' && TUTORIAL_MODE && typeof Tut !== 'undefined') {
@@ -3036,6 +3040,7 @@
           this._enterHiddenLayer();
           return;
         }
+        this._advanceMap(leaving);
         this._recomputeLongPool();
         this.refreshStats();
         this.switchView('map_navigation');

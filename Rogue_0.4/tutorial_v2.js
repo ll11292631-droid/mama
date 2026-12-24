@@ -373,6 +373,8 @@ Schema = (() => {
             每列: z.array(z.array(z.object({ type: z.string(), id: z.string() }))).prefault(() => []),
             解锁列数: z.coerce.number().prefault(1),
             当前列: z.coerce.number().prefault(0),
+            连线: z.array(z.array(z.array(z.number()))).prefault(() => []),
+            足迹: z.array(z.number()).prefault(() => []),
           }).prefault(() => ({})),
           $衰减档: z.coerce.number().prefault(0.8),   // 每通关一层 三维污染 × 衰减档（默认每层削减 20%，纯前端）
           // $短对局（纯前端区）：首页开关，出发时落值。真 = 层序只走 1→3→5（跳过 2/4 层）、
@@ -6460,6 +6462,130 @@ Schema = (() => {
   };
   /** 作战类节点（= 要主战干员框 + 伪加载页 + 任务完成条的那些）。 */
   const COMBAT_NODE_TYPES = ['作战', '紧急作战', '险路恶敌'];
+  // 连线[c][i] 是第 c 列第 i 格的下一列下标；足迹只在离场时写入。
+  // 图形层只消费 view() 的节点/边状态，不参与通行判断。
+  const Routes = (() => {
+    const list=(n,f)=>Array.from({length:n},(_,i)=>f(i));
+    const pick=xs=>xs[Math.floor(Math.random()*xs.length)];
+    const templates=new Map();
+    function options(m,n){
+      const key=m+'x'+n;
+      if(!templates.has(key)){
+        const all=[];
+        // 只向下、向右、向右下走，上一行的最后一个终点不超过下一行的第一个。
+        function walk(i,j,rows){
+          const next=rows.map(a=>a.slice());
+          next[i].push(j);
+          if(i===m-1&&j===n-1)all.push(next);
+          if(i+1<m)walk(i+1,j,next);
+          if(j+1<n)walk(i,j+1,next);
+          if(i+1<m&&j+1<n)walk(i+1,j+1,next);
+        }
+        walk(0,0,list(m,()=>[]));
+        templates.set(key,all);
+      }
+      return templates.get(key);
+    }
+    function valid(rows,m,n){
+      if(!Array.isArray(rows)||rows.length!==m)return false;
+      let last=-1;
+      for(const row of rows){
+        if(!Array.isArray(row)||!row.length)return false;
+        let prev=-1;
+        for(const j of row){
+          if(!Number.isInteger(j)||j<0||j>=n||j<=prev||j<last||j>last+1)return false;
+          prev=last=j;
+        }
+      }
+      return last===n-1;
+    }
+    function normalize(map){
+      const cols=map.每列;
+      const c=Math.max(0,Math.min(cols.length-1,(Number(map.解锁列数)||1)-1));
+      map.解锁列数=c+1;map.当前列=c;
+      const old=map.连线||[], path=map.足迹||[];
+      map.连线=list(cols.length-1,i=>{
+        const m=cols[i].length,n=cols[i+1].length;
+        return valid(old[i],m,n)?old[i]:options(m,n).find(a=>a.every(r=>r.length<=2))||options(m,n)[0];
+      });
+      // 旧档无足迹：保留已解锁列的选择，不伪造此前走过的路线。
+      map.足迹=list(c,i=>Number.isInteger(path[i])&&cols[i][path[i]]?path[i]:-1);
+      return map;
+    }
+    function make(layer,types,edges){
+      return normalize({层数:layer,每列:types.map((col,c)=>col.map((type,i)=>({type,id:'L'+layer+'C'+c+'N'+i}))),
+        解锁列数:1,连线:edges,足迹:[]});
+    }
+    function acceptable(types,edges){
+      let battles=0, easy=Infinity;
+      for(let start=0;start<types[0].length;start++){
+        let count=0,min=Infinity,hasFight=false;
+        const sequences=new Set();
+        function visit(c,i,fights,run,urgent,seq){
+          const type=types[c][i], fight=isCombatNodeType(type), alert=type==='紧急作战';
+          const k=fights+Number(fight), streak=fight?run+1:0;
+          if(streak>3||(urgent&&alert))return false;
+          if(fight&&c<types.length-1)hasFight=true;
+          if(c===types.length-1){
+            if(k===types.length)return false;
+            count++;min=Math.min(min,k);battles=Math.max(battles,k);easy=Math.min(easy,k);
+            sequences.add(seq);return true;
+          }
+          return edges[c][i].every(j=>visit(c+1,j,k,streak,alert,seq+'|'+types[c+1][j]));
+        }
+        if(edges[0][start].length===1&&edges[1][edges[0][start][0]].length===1)return false;
+        if(!visit(0,start,0,0,false,'')||count<2||sequences.size<2||min>Math.min(3,types.length-1-Number(types.at(-1)[0]==='诡意行商'))||!hasFight)return false;
+      }
+      return battles>easy;
+    }
+    function generate(layer,total,shop,roll){
+      if(layer>=HIDDEN_LAYER)return make(layer,list(total,c=>[roll(c)]));
+      const shapes=total===4?[[2,3,2,1],[2,2,3,1],[1,2,3,1]]:
+        shop>=0?[[2,3,2,1,1],[2,2,3,1,1],[1,3,2,1,1]]:
+        [[2,3,3,2,1],[2,3,2,2,1],[3,2,3,2,1],[1,2,3,2,1],[2,2,2,2,1]];
+      for(let attempt=0;attempt<96;attempt++){
+        const w=pick(shapes);
+        const edges=list(total-1,c=>pick(options(w[c],w[c+1])));
+        const types=w.map((n,c)=>list(n,()=>c===shop?'诡意行商':roll(c)));
+        if(types.some(col=>col.length===3&&new Set(col).size===1))continue;
+        if(acceptable(types,edges))return make(layer,types,edges);
+      }
+      const types=[['作战','不期而遇'],['闲暇娱乐','作战','不期而遇'],['作战','闲暇娱乐']];
+      if(total===5)types.push(shop>=0?['诡意行商']:['安全屋']);
+      types.push([roll(total-1)]);
+      return make(layer,types,[[[0,1],[1,2]],[[0],[0,1],[1]]]);
+    }
+    function allowed(map,c,i,type){
+      if(!map?.每列?.length||!Number.isInteger(i)||c!==map.解锁列数-1||map.每列[c]?.[i]?.type!==type)return false;
+      const from=map.足迹[c-1];
+      return c===0||from===-1||!!map.连线[c-1]?.[from]?.includes(i);
+    }
+    function view(map,selected){
+      const c=map.解锁列数-1, path=map.足迹;
+      const preview=selected?.col===c&&allowed(map,c,selected.idx,selected.type);
+      const nodes=map.每列.map(col=>col.map(()=>'missed'));
+      const edges=map.连线.map(rows=>rows.map(a=>a.map(()=>'missed')));
+      for(let k=0;k<c;k++)if(path[k]>=0)nodes[k][path[k]]='visited';
+      map.每列[c].forEach((n,i)=>{
+        if(allowed(map,c,i,n.type))nodes[c][i]=!preview?'available':i===selected.idx?'selected':'alternative';
+      });
+      map.连线.forEach((rows,k)=>rows.forEach((row,i)=>row.forEach((j,t)=>{
+        let status='missed';
+        if(k<c-1){
+          if(path[k]===i&&path[k+1]===j)status='visited';
+        }else if(k===c-1){
+          if(path[k]===i&&nodes[c][j]!=='alternative')status='available';
+        }else if(!['alternative','missed'].includes(nodes[k][i])){
+          status=preview?'preview':'future';
+          nodes[k+1][j]=status;
+        }
+        edges[k][i][t]=status;
+      })));
+      return {nodes,edges};
+    }
+    return {generate,make,normalize,allowed,view,acceptable,valid};
+  })();
+
   function isCombatNodeType(t) { return COMBAT_NODE_TYPES.indexOf(String(t || '')) >= 0; }
   /** 确认栏里非作战节点的固定一句话（取自参考图的 INFO 文案）。 */
   const NODE_INFO_TEXT = {
@@ -7456,6 +7582,14 @@ Schema = (() => {
       display: block; }
     .map-node:hover { transform: scale(1.06); }
     .map-node.selected { filter: brightness(1.2); }
+    /* 路线状态接口：节点和 SVG 边共用 data-route，换肤不需要改寻路。 */
+    .map-node[data-route="missed"], .map-links [data-route="missed"] { opacity:.14; }
+    .map-node[data-route="alternative"] { opacity:.65; }
+    .map-node[data-route="future"] { filter:none; opacity:.65; }
+    .map-node[data-route="preview"],.map-node[data-route="visited"] { filter:none; opacity:1; }
+    .map-links [data-route="visited"] { stroke:var(--route-visited,#eac783); }
+    .map-links [data-route="available"],.map-links [data-route="preview"] { stroke:var(--route-active,#f4f8ff); }
+    .map-node[data-route="selected"] { outline:2px solid var(--route-active,#f4f8ff); }
     .map-node.locked { pointer-events: none; filter: grayscale(1); opacity: 0.55;
       cursor: not-allowed; }
     .map-node.passed { pointer-events: none; filter: brightness(0.6) saturate(0.85);
@@ -10490,6 +10624,7 @@ Schema = (() => {
       // 「本层已站在最后一列」的唯一依据 = 地图状态的解锁列数（renderMap 也用它推导进行列）
       const atLastCol = !!(m && Array.isArray(m.每列) && m.每列.length &&
         Math.max(1, Number(m.解锁列数) || 1) >= m.每列.length);
+      if(typeof TUTORIAL_MODE!=='undefined'&&TUTORIAL_MODE&&layer===2&&atLastCol)return {kind:'finish',layer};
       // ① 隐藏层（第六层）：boss（或末列）打完 → 真结算；其余节点照常推进
       if (layer >= HIDDEN_LAYER) {
         if (type === '险路恶敌' || atLastCol) return { kind: 'finish', layer };
@@ -12052,7 +12187,9 @@ Schema = (() => {
 
     /** 关闭确认栏（instant=true 立刻移除，不做淡出）；同时清掉地图节点的选中态。 */
     _closeNodeConfirm(instant) {
+      const previewing=!!State.nodeConfirm;
       State.nodeConfirm = null;
+      if(previewing&&State.mapCache)this._drawMapLinks(State.mapCache);
       try {
         const doc = this.win.document;
         const el = doc.getElementById('node-confirm');
@@ -12275,16 +12412,9 @@ Schema = (() => {
     },
 
     renderMap(container) {
-      // 读取/初始化地图状态。优先用本局会话缓存（State.mapCache），
-      // 避免变量持久化时序问题导致"离开节点后地图重新生成、进度丢失"。
-      let mapState = State.mapCache;
-      // 缓存失效（跨层）→ 回读变量
-      if (!mapState || mapState.层数 !== State.currentLayer) {
-        try {
-          const v = readVars(this.win);
-          mapState = v['$地图状态'];
-        } catch (e) { mapState = null; }
-      }
+      // 读回楼层快照，避免回退消息后沿用未来的足迹。
+      let mapState=readVars(this.win).$地图状态;
+      if(!mapState?.每列?.length)mapState=State.mapCache;
       // 变量也失效/不匹配 → 重新生成这一层
       if (!mapState || mapState.层数 !== State.currentLayer || !Array.isArray(mapState.每列) || !mapState.每列.length) {
         mapState = this._genMap();
@@ -12292,6 +12422,7 @@ Schema = (() => {
         if (!mapState.解锁列数) mapState.解锁列数 = 1;
         if (mapState.当前列 == null) mapState.当前列 = 0;
       }
+      Routes.normalize(mapState);
       // 记录为本局缓存（保持解锁进度）
       State.mapCache = mapState;
       this._persistMap(mapState); // 同步持久化，供重启恢复
@@ -12313,12 +12444,13 @@ Schema = (() => {
       let html = '<div class="map-scroll"><div class="map-inner">';
       mapState.每列.forEach((col, ci) => {
         const isPassed = ci < activeCol;       // 已通过列（过往）→ 变暗锁定
-        const isUnlocked = ci >= unlocked;     // 未解锁列 → 灰度锁定
-        const canClick = ci === activeCol;     // 仅当前进行列可点
+
+
         html += `<div class="map-col">`;
         col.forEach((node, j) => {
-          const cls = isUnlocked ? 'locked' : (isPassed ? 'passed' : '');
-          html += `<div class="map-node ${cls}" data-type="${node.type}" data-col="${ci}" data-idx="${j}">
+          const canClick=Routes.allowed(mapState,ci,j,node.type);
+          const cls=isPassed?'passed':canClick?'':'locked';
+          html += `<div class="map-node ${cls}" data-type="${node.type}" data-col="${ci}" data-idx="${j}" aria-disabled="${!canClick}">
             <img src="${this._nodeIconUrl(node.type)}" title="${node.type}" ${canClick ? '' : 'aria-locked="1"'} />
           </div>`;
         });
@@ -12368,7 +12500,8 @@ Schema = (() => {
      * 根据节点真实布局坐标绘制列间弧线箭头。
      * 完全基于 DOM 实际位置（getBoundingClientRect），因此任何窗口/字号/滚动下都准确对齐，不缩放、不位移。
      */
-    _drawMapLinks(mapState) {
+    _drawMapLinks(mapState,selection=State.nodeConfirm) {
+      if(!mapState?.每列?.length)return;
       const inner = this.win.document.querySelector('.map-inner');
       const svg = this.win.document.getElementById('map-links');
       if (!inner || !svg) return;
@@ -12376,14 +12509,20 @@ Schema = (() => {
       const iw = inner.scrollWidth || inner.offsetWidth;
       const ih = inner.scrollHeight || inner.offsetHeight;
       const colEls = inner.querySelectorAll('.map-col');
+      if(colEls.length!==mapState.每列.length)return;
       const colN = mapState.每列.map((c) => c.length);
+      const route=Routes.view(Routes.normalize(mapState),selection);
+      colEls.forEach((col,c)=>Array.from(col.children).forEach((el,i)=>{
+        el.dataset.route=route.nodes[c][i];
+        el.classList.toggle('selected',el.dataset.route==='selected');
+      }));
 
       let paths = '';
       for (let pi = 0; pi < mapState.每列.length - 1; pi++) {
         const ni = pi + 1;
-        const map = this._computeConnections(colN[pi], colN[ni]);
+        const map = mapState.连线[pi];
         for (let a = 0; a < colN[pi]; a++) {
-          (map[a] || []).forEach((b) => {
+          (map[a] || []).forEach((b,t) => {
             const nodeA = colEls[pi].children[a];
             const nodeB = colEls[ni].children[b];
             if (!nodeA || !nodeB) return;
@@ -12394,7 +12533,7 @@ Schema = (() => {
             const x2 = rB.left - iRect.left, y2 = rB.top - iRect.top + rB.height / 2;
             const dx = x2 - x1;
             const ctrlY = (y1 + y2) / 2; // S 形平滑弧
-            paths += `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx * 0.5).toFixed(1)} ${ctrlY.toFixed(1)}, ${(x2 - dx * 0.5).toFixed(1)} ${ctrlY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}"
+            paths += `<path data-route="${route.edges[pi][a][t]}" data-from="${pi}:${a}" data-to="${ni}:${b}" d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx * 0.5).toFixed(1)} ${ctrlY.toFixed(1)}, ${(x2 - dx * 0.5).toFixed(1)} ${ctrlY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}"
               fill="none" stroke="rgba(180,190,205,0.55)" stroke-width="2.5"
               stroke-linecap="round" marker-end="url(#mapArrow)"/>`;
           });
@@ -12506,40 +12645,34 @@ Schema = (() => {
 
     /**
      * 生成一层新地图（级数由 _layerCols 决定）：
-     *   - 普通层：中间各级每级 1~3 节点，类型随机；末级固定 1 个终端节点
+     *   - 普通层：先抽不交叉骨架，再按起点验收各条路径；末级固定 1 个终端节点
      *     （诡意行商 / 险路恶敌 / 第2层为普通作战），由 _randomNodeType 按层规则给定。
      *   - 隐藏层：固定单行线性（每级恰 1 节点，类型走 HIDDEN_MAP_SEQUENCE），无随机形态。
      */
     _genMap() {
       if (TUTORIAL_MODE) {
         const L = Math.max(1, Number(State.currentLayer) || 1);
-        const seq = (L === 1)
-          ? ['作战', '不期而遇', '诡意行商']
-          : ['闲暇娱乐', '安全屋', '险路恶敌'];
-        return { 层数: L, 每列: seq.map((type, i) => [{ type, id: 'L' + L + 'C' + i + 'N0' }]), 解锁列数: 1, 当前列: 0 };
+        return L===1
+          ? Routes.make(1,[['作战','闲暇娱乐'],['不期而遇','作战','闲暇娱乐'],['诡意行商']],[[[0,1],[1,2]]])
+          : Routes.make(L,[['闲暇娱乐'],['安全屋'],['险路恶敌']]);
       }
       const layer = State.currentLayer;
       const totalCols = this._layerCols(layer);
-      const lastCol = totalCols - 1;
-      const hidden = layer >= HIDDEN_LAYER;
-      // 短对局补偿列：第 5 层 boss 前固定一个**单独**的诡意行商（-1 = 本层没有这一列）
-      const shopCol = hidden ? -1 : this._shortBossShopCol(layer, totalCols);
-      const cols = [];
-      for (let i = 0; i < totalCols; i++) {
-        // 隐藏层：每列固定 1 节点；普通层末级固定 1 节点、中间级随机 1~3；短对局补偿列固定 1 节点
-        const n = hidden ? 1 : ((i === lastCol || i === shopCol) ? 1 : Math.min(3, 1 + Math.floor(Math.random() * 3)));
-        const arr = [];
-        for (let j = 0; j < n; j++) {
-          const type = (i === shopCol) ? '诡意行商' : this._randomNodeType(i, layer, totalCols);
-          arr.push({ type, id: `L${layer}C${i}N${j}` });
-        }
-        cols.push(arr);
-      }
-      return { 层数: layer, 每列: cols, 解锁列数: 1, 当前列: 0 };
+      return Routes.generate(layer,totalCols,this._shortBossShopCol(layer,totalCols),
+        c=>this._randomNodeType(c,layer,totalCols));
+    },
+
+    _routeAllowed(type,col,idx){
+      const v=readVars(this.win), m=v.$地图状态;
+      return !!m?.每列?.length && Number(m.层数)===Number(v._探索进程?.$当前层数||State.currentLayer)
+        && Routes.allowed(Routes.normalize(m),col,idx,type);
     },
 
     _persistMap(mapState) {
-      writeVars(this.win, (d) => { d['$地图状态'] = mapState; });
+      writeVars(this.win,d=>{
+        d.$地图状态=mapState;
+        d._探索进程.$当前位置='第'+mapState.解锁列数+'列';
+      });
     },
 
     /**
@@ -12550,7 +12683,7 @@ Schema = (() => {
      *   第 1 层打完第 4 级就换不了层（卡死），或旧口径下会在错误的一级提前换层。
      *   缓存跨层残留 / 地图丢失时一律回退重建，绝不凭默认值发换层事件。
      */
-    _advanceMap() {
+    _advanceMap(node) {
       try {
         // ⚠ 层数与地图一律以**变量**为准（内存缓存只是它的投影）：
         //   删楼/重roll 后变量已经回退到"还没解锁这一列"，而内存缓存停在"已解锁下一列"。
@@ -12575,6 +12708,9 @@ Schema = (() => {
           console.warn('[集成战略] 地图状态缺失，跳过本次推进（等待 renderMap 重建）');
           return false;
         }
+        Routes.normalize(mapState);
+        if(!node||!Routes.allowed(mapState,node.col,node.seq,node.type))return false;
+        mapState.足迹.push(node.seq);
         const totalCols = mapState.每列.length;                 // ← 本层真实级数（4 或 5），唯一依据
         const unlocked = Math.max(1, Number(mapState.解锁列数) || 1);
         if (unlocked >= totalCols) {
@@ -12597,9 +12733,14 @@ Schema = (() => {
           next.层数 = State.currentLayer;
           next.解锁列数 = 1;
           State.mapCache = next;
-          this._persistMap(next);
+          writeVars(this.win,d=>{
+            d._探索进程.$当前层数=nextLayer;
+            d._探索进程.$当前位置="第1列";
+            d.$地图状态=next;
+          });
           return true;
         }
+        mapState.当前列=unlocked;
         mapState.解锁列数 = unlocked + 1;                      // 解锁下一级（保留已生成的各级节点）
         State.mapCache = mapState;
         this._persistMap(mapState);
@@ -12673,45 +12814,6 @@ Schema = (() => {
     },
     _nodeIconUrl(type) {
       return A_URL + this._nodeIconSuffix(type) + '.png';
-    },
-
-    /**
-     * █ 节点连接规则（computeConnections）。
-     * 本列(起点) → 下一列(终点) 的连接关系，按本列/下列节点数组合决定。
-     * @param {number} nA 本列（左列）节点数 1~3
-     * @param {number} nB 下一列（右列）节点数 1~3
-     * @returns {Object} { from: [targetIndexes...] }，key 为本列节点索引(0起)，value 为下列要连接的目标索引数组。
-     *
-     * 规则（索引 0=上，中间=中，末尾=下）：
-     *  2-2 / 1-x / x-1 及其它 → 每个本列节点连到下列全部节点（遍历/交叉）。
-     *  3-3 → 中(索引1) 连下列全部；上(0) 连下列上/中；下(2) 连下列中/下。
-     *  2-3 → 本列(2端) 上(0) 连下列(3端) 上/中；下(1) 连下列 中/下。
-     *  3-2 → 本列(3端) 上(0)→下列上；中(1)→下列上/下；下(2)→下列下。
-     */
-    _computeConnections(nA, nB) {
-      // 遍历全连：本列每个节点(0..nA-1) → 下列每个节点(0..nB-1)
-      const all = () => {
-        const map = {};
-        for (let i = 0; i < nA; i++) {
-          map[i] = [];
-          for (let j = 0; j < nB; j++) map[i].push(j);
-        }
-        return map;
-      };
-      // 3-3
-      if (nA === 3 && nB === 3) {
-        return { 0: [0, 1], 1: [0, 1, 2], 2: [1, 2] };
-      }
-      // 2-3（本列 2 端）
-      if (nA === 2 && nB === 3) {
-        return { 0: [0, 1], 1: [1, 2] };
-      }
-      // 3-2（本列 3 端）
-      if (nA === 3 && nB === 2) {
-        return { 0: [0], 1: [0, 1], 2: [1] };
-      }
-      // 其它（含 2-2、1-x、x-1）→ 遍历全连
-      return all();
     },
 
       /** 闲暇娱乐：随机挑一位"超出正史"的角色——优先标本库（返回完整标本键以保留身份），否则非作战池（纯名）；无时间点。 */
@@ -15649,16 +15751,6 @@ Schema = (() => {
       // 去向判定统一走 _resolveClear()（三态唯一口径）：普通/第3层 boss → 换层；
       // 第5层（末列）视冻结分支 → 结算或进第六层；第六层 boss → 结算。
       let out = this._resolveClear();
-      // ③ 终局兜底：判成"推进"但**下一层已经不存在正常层**（第5层打完还往6层推）——
-      //    那不是换层，而是该结算了。以前这一步会把层数推进到 6（无门的隐藏层），
-      //    玩家于是"以为有第六层，一路点下去永远不结束"（报告 2）。
-      if (out.kind === 'advance') {
-        const hiddenOn = !!((readVars(this.win)['_探索进程'] || {}).$隐藏层);
-        if (!hiddenOn && this._nextLayer(Number(out.layer) || State.currentLayer) >= HIDDEN_LAYER) {
-          console.warn('[集成战略] 第' + (out.layer || State.currentLayer) + '层已无可推进的下一层 → 按结算处理');
-          out = { kind: 'finish', layer: out.layer };
-        }
-      }
       const fin = out.kind === 'finish';
       if (fin || out.kind === 'enterHidden') State.pendingLeaveNote = ''; // 结算/进隐藏层都不接"回裂隙"前缀
       else if (!State.pendingLeaveNote) State.pendingLeaveNote = this._nodeLeaveNote(typeLabel);
@@ -15728,7 +15820,7 @@ Schema = (() => {
       } catch (e) {}
       State.entryRoster = null;
       if (out.kind === 'enterHidden') { this._enterHiddenLayer(); return; }
-      const advanced = this._advanceMap();
+      const advanced = this._advanceMap(nd);
       this.switchView('map_navigation');
       // 推进失败（地图缺失/被钳制）时不再静默：地图重画后玩家能看出停在哪一列，
       // 但日志里要留下线索，避免以后又变成"复活成老 bug 却查不到"。
@@ -20697,6 +20789,7 @@ Schema = (() => {
       },
 
       _openNodeConfirm(type, colIdx, nodeIdx) {
+        if(!this._routeAllowed(type,colIdx,nodeIdx))return;
         this._closeNodeConfirm(true);
         // 每次新打开确认栏先将未出发节点的待生效偏移与符箓预览归零（防止遗留未结账偏移）
         try {
@@ -20716,6 +20809,7 @@ Schema = (() => {
         el.innerHTML = this._nodeConfirmHTML(type, colIdx, nodeIdx);
         doc.body.appendChild(el);
         State.nodeConfirm = { key: type + '|' + colIdx + '|' + nodeIdx, type: type, col: colIdx, idx: nodeIdx };
+        this._drawMapLinks(State.mapCache);
         this._bindNodeConfirmEvents(el, type, colIdx, nodeIdx);
       },
 
@@ -20760,6 +20854,7 @@ Schema = (() => {
       /** 升级版进节点：盲押 3 年真实判定 + 越界惩罚特效/回滚/电毙判定 + 符箓触发 + 家电联姻互召 */
       _enterNode(type, colIdx, nodeIdx) {
         if (State.busyPhase === 'generating' || State.failed) return;
+        if(State.currentStatus!=='map_navigation'||!this._routeAllowed(type,colIdx,nodeIdx))return;
         try {
           const lp = Number((readVars(this.win)['_探索进程'] || {}).$当前层数);
           if (isFinite(lp) && lp > 0 && lp !== Number(State.currentLayer)) {
@@ -21059,7 +21154,8 @@ Schema = (() => {
           try { this._uiAlert('AI 还在回复，等它说完再离开节点。', '稍等').catch(() => {}); } catch (e) {}
           return;
         }
-        if (State.leavingNode) return;
+        if (State.currentStatus!=='event_node') return;
+        if (State.leavingNode && !(typeof TUTORIAL_MODE!=='undefined'&&TUTORIAL_MODE)) return;
         State.leavingNode = true;
         setTimeout(() => { State.leavingNode = false; }, 800);
         try { this._abortNodeLoading(); } catch (e) {}
@@ -21082,12 +21178,12 @@ Schema = (() => {
           this._v04PendingRelicNote = '';
         }
 
-        let out = this._resolveClear();
-        if (out.kind === 'advance') {
-          const hiddenOn = !!((vBefore['_探索进程'] || {}).$隐藏层);
-          if (!hiddenOn && this._nextLayer(Number(out.layer) || State.currentLayer) >= HIDDEN_LAYER) {
-            out = { kind: 'finish', layer: out.layer };
-          }
+        // _resolveClear 已区分第 5/6 层中途和终点。
+        const out=this._resolveClear();
+        const leaving=vBefore.$切片?.$nodeData||nd;
+        if(!leaving||!this._routeAllowed(leaving.type,leaving.col,leaving.seq)){
+          State.leavingNode=false;
+          return;
         }
         const fin = out.kind === 'finish';
         if (fin || out.kind === 'enterHidden') State.pendingLeaveNote = '';
@@ -21213,7 +21309,7 @@ Schema = (() => {
           State.currentLayer = 1;
           State.mapCache = null;
           writeVars(this.win, (d) => {
-            this._archiveChronicleDraft(d, runTid);
+            this._archiveChronicleInto(d, archived>0?runTid:'');
             this._resetRunScopedDraft(d);
             if (d['_全局资产']) d['_全局资产'].首次通关标记 = true;
             if (typeof TUTORIAL_MODE !== 'undefined' && TUTORIAL_MODE && typeof Tut !== 'undefined') {
@@ -21231,6 +21327,7 @@ Schema = (() => {
           this._enterHiddenLayer();
           return;
         }
+        this._advanceMap(leaving);
         this._recomputeLongPool();
         this.refreshStats();
         this.switchView('map_navigation');
@@ -21587,7 +21684,7 @@ Schema = (() => {
       p: TutPanel.topBar() },
 
     { jt: '演练航线概览', f: '#root',
-      tb: '本轮沙盒演练采用<b>双层六节点</b>浓缩航线：<br>'
+      tb: '本轮沙盒演练采用<b>双层六步</b>浓缩航线：<br>'
         + '<b>第 1 层</b>：作战 → 不期而遇 → 诡意行商<br>'
         + '<b>第 2 层</b>：闲暇娱乐 → 安全屋 → 险路恶敌',
       p: TutPanel.nodes() },
@@ -21608,7 +21705,9 @@ Schema = (() => {
     { jt: '层间航线图与协战挂载', f: '.map-node',
       act: function () {
         State.currentLayer = 1;
+        State.mapCache=null;
         writeVars(this.win, (d) => {
+          d.$地图状态=this.R._genMap();d._探索进程.$当前层数=1;
           if (d['玩家资源']) d['玩家资源'].所知 = 3;
           const main=this._sampleOp('陈',false), help=this._sampleOp('提丰',true);
           main.去量化=4; main.污染={未来:21,过往:68,现实:51};
@@ -21619,10 +21718,14 @@ Schema = (() => {
         });
         try { this.R._recomputeLongPool(); this.R.refreshStats(); this.R.switchView('map_navigation'); } catch (e) {}
       },
-      tb:'从左往右走。第一站是作战，点开它，看看谁跟你去。',p:TutPanel.nodes() },
+      tb:'从左往右走。第一步选哪一格，会决定下一步能去哪儿。',p:TutPanel.nodes() },
 
+    { jt:'试试两条路', f:'.map-inner',
+      act:function(){this.R._closeNodeConfirm(true);},
+      tb:'每次只能沿箭头走一格。先比一比，走哪条路才能碰到<b>不期而遇</b>？<br><button data-path="0">上路 · 作战</button> <button data-path="1">下路 · 闲暇娱乐</button><div id="path-answer">点一下看后面的路，预览不算出发。</div>',
+      p:'亮线通往还能去的地方，暗下去的节点会错过。金线记着走过的路。<br>正式探索时点节点就能预览，再点一次收起。按「出发前往」才会确定路线。' },
     { jt:'出发前，看看名字旁的圆点', f:'#node-confirm',
-      act:function(){this.$$('.map-node:not(.locked):not(.passed)')?.click();},
+      act:function(){this.R._closeNodeConfirm(true);this.$$('.map-node[data-col="0"][data-idx="0"]')?.click();},
       tb:'<b>从难度 1 开始，每名干员每层最多出战三次。</b>主战和协战都算。每打一场，下一场的战力和三轴就少一成。到了下一层，次数和实力一起恢复。<br>陈和提丰现在都是 ●●●。打完这场，两人都会剩两次，同一场里多说几句话不多扣。',
       p:'<h4>本次出战</h4>●●●　全力<br>●●○　九折<br>●○○　八折，最后一次<br>○○○　休整到下一层' },
     { jt:'试着拼一张符', f:'#node-confirm .seal-panel',
@@ -21886,6 +21989,14 @@ Schema = (() => {
         + '<div id="tut-title"></div><div id="tut-body"></div>'
         + '<div id="tut-hint">▸ 点击任意处继续</div></div>';
       overlay.onclick = (e) => {
+        const trial=e.target.closest?.('[data-path]');
+        if(trial){
+          e.stopPropagation();
+          const i=Number(trial.dataset.path);
+          this.R._drawMapLinks(State.mapCache,{col:0,idx:i,type:i?'闲暇娱乐':'作战'});
+          this.$id('path-answer').textContent=i?'下路能去作战或闲暇娱乐。上面的不期而遇变暗了。':'上路能去不期而遇，也能继续作战。演习就走上路。';
+          return;
+        }
         const demo=e.target.closest?.('[data-seal-demo]');
         if(demo){
           const panel=this.$id('node-confirm')?.querySelector('.seal-panel');

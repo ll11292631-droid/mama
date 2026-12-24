@@ -228,10 +228,9 @@ rep(
 `    _genMap() {
       if (TUTORIAL_MODE) {
         const L = Math.max(1, Number(State.currentLayer) || 1);
-        const seq = (L === 1)
-          ? ['作战', '不期而遇', '诡意行商']
-          : ['闲暇娱乐', '安全屋', '险路恶敌'];
-        return { 层数: L, 每列: seq.map((type, i) => [{ type, id: 'L' + L + 'C' + i + 'N0' }]), 解锁列数: 1, 当前列: 0 };
+        return L===1
+          ? Routes.make(1,[['作战','闲暇娱乐'],['不期而遇','作战','闲暇娱乐'],['诡意行商']],[[[0,1],[1,2]]])
+          : Routes.make(L,[['闲暇娱乐'],['安全屋'],['险路恶敌']]);
       }
       const layer = State.currentLayer;`,
 '⑩b _genMap 固定'

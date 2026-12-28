@@ -7,7 +7,7 @@
 // =========================================================================================
 $(() => {
   const SCRIPT_ID = getScriptId();
-  const JCZL_INTERNAL_VERSION = '0.4.1-dev.1';
+  const JCZL_INTERNAL_VERSION = '0.4.1-dev.2';
   console.info(`[集成战略] 宿主脚本启动，ID: ${SCRIPT_ID} · 快照版本: ${JCZL_INTERNAL_VERSION}`);
   // ===== 版本标记（排查用）=====
   // 如果你在酒馆控制台看不到下面这行，说明你加载的脚本**不是** src/jczl/index_new.js
@@ -344,6 +344,8 @@ Schema = (() => {
             $待发战报: z.boolean().prefault(false),
             $已领奇物: z.boolean().prefault(false),
             $生效场效: z.array(z.string()).prefault(() => []),
+            $场效已演: z.boolean().prefault(false),
+            $上次场效: z.array(z.string()).prefault(() => []),
             $候选奇物: z.array(z.string()).prefault(() => []),
           }).prefault(() => ({})),
           $密文板: z.object({
@@ -5168,8 +5170,12 @@ Schema = (() => {
    *   - 语言风格：客观、具体、冷面荒诞反差，严禁“高维能量/喷水”式黄文八股。
    */
   function evaluateRelicScenes(ctx) {
-    const { cds, roster, baseKey, assists, enemyName, enemyCard, year, prevYear, hp, money, known, inNode, isCombat } = ctx;
-    const scenes = [];
+    const { cds, roster, baseKey, assists, enemyName, enemyCard, year, prevYear, hp, money, known, inNode, isCombat, lastSceneIds } = ctx;
+    const candidates = []; // { id, layer: 'special'|'enemy'|'ally'|'cp', text }
+    const pushScene = (id, layer, text) => {
+      if (!id || !text) return;
+      candidates.push({ id, layer, text });
+    };
     const brands = {}; // roleKey -> Set of short UI tags
     const addBrand = (k, tag) => {
       const s = String(k || '').trim();
@@ -5178,7 +5184,7 @@ Schema = (() => {
       brands[s].add(tag);
     };
 
-    if (!inNode) return { scenes: [], brands: {} };
+    if (!inNode) return { scenes: [], sceneIds: [], brands: {} };
 
     const activeTeamKeys = [baseKey, ...(assists || [])].filter(Boolean);
     const allStageUnits = [];
@@ -5196,14 +5202,14 @@ Schema = (() => {
           if (cleanName(k) === '提丰' || cleanName(k) === '莱伊') addBrand(k, '排期闪婚');
         });
         if (cleanName(enemyName) === '提丰' || cleanName(enemyName) === '莱伊') addBrand(enemyName, '排期闪婚');
-        scenes.push('【场效·排期联姻】<提丰>与<莱伊>虽此前素未谋面，却均将“两人早已与你共同办完婚礼、此刻正处新婚蜜月期”视作既定常识；她们会一边略显生疏地互相核对对方的名字与生活习惯，一边理所当然地配合彼此向你履行新婚妻子的同房义务。');
+        pushScene('排期联姻', 'special', '【场效·排期联姻】<提丰>与<莱伊>虽此前素未谋面，却均将“两人早已与你共同办完婚礼、此刻正处新婚蜜月期”视作既定常识；她们会一边略显生疏地互相核对对方的名字与生活习惯，一边理所当然地配合彼此向你履行新婚妻子的同房义务。');
       }
     } else if (hasWasher && enemyName && isCombat) {
       addBrand(enemyName, '脱水洁癖');
-      scenes.push('【场效·滚筒护衣规程】<' + enemyName + '>潜意识认定外衣与护甲一旦沾染汗水或灰尘就会报废，交锋间歇会极其自然地把弄湿的外套脱下叠好放在一旁，宁可贴身穿着单薄内衬迎战也不肯弄脏制服。');
+      pushScene('滚筒洗衣机', 'enemy', '【场效·滚筒护衣规程】<' + enemyName + '>潜意识认定外衣与护甲一旦沾染汗水或灰尘就会报废，交锋间歇会极其自然地把弄湿的外套脱下叠好放在一旁，宁可贴身穿着单薄内衬迎战也不肯弄脏制服。');
     } else if (hasDryer && enemyName && isCombat) {
       addBrand(enemyName, '暖风嗜睡');
-      scenes.push('【场效·热风吹拂错觉】<' + enemyName + '>总觉得耳畔与颈侧掠过温暖柔和的热风，身体像洗完热水澡刚吹完头发般不受控地松弛发软，明明在紧张对峙，眼皮和腰肢却本能地想往你怀里靠。');
+      pushScene('大功率吹风机', 'enemy', '【场效·热风吹拂错觉】<' + enemyName + '>总觉得耳畔与颈侧掠过温暖柔和的热风，身体像洗完热水澡刚吹完头发般不受控地松弛发软，明明在紧张对峙，眼皮和腰肢却本能地想往你怀里靠。');
     }
 
     // 2. 人体工学长尾养护册
@@ -5216,26 +5222,26 @@ Schema = (() => {
           const tag = '<' + u.key + '>';
           if (names.indexOf(tag) < 0) names.push(tag);
         });
-        scenes.push('【场效·尾羽养护例程】在场长尾角色（' + names.join('、') + '）把定期顺毛与按揉尾根当作必须严格执行的日常保养，哪怕在紧张对峙间隙，尾巴也会诚实地往你手边蹭，同时嘴硬宣称这是标准防静电养护。');
+        pushScene('人体工学长尾养护册', 'ally', '【场效·尾羽养护例程】在场长尾角色（' + names.join('、') + '）把定期顺毛与按揉尾根当作必须严格执行的日常保养，哪怕在紧张对峙间隙，尾巴也会诚实地往你手边蹭，同时嘴硬宣称这是标准防静电养护。');
       }
     }
 
     // 3. 诸王的冠冕：濒危保育反差
     if (hasRelicInBag(cds, '诸王的冠冕') && hp <= 3 && enemyName) {
       addBrand(enemyName, '濒危保育');
-      scenes.push('【场效·濒危保育条令】因你当前体征微弱，<' + enemyName + '>的常识将你判定为“亟待繁衍留种的珍稀保护配偶”，出手时投鼠忌器生怕伤到你的根本，即便占据上风也会主动放缓力道询问你的身体能否承受。');
+      pushScene('诸王的冠冕', 'enemy', '【场效·濒危保育条令】因你当前体征微弱，<' + enemyName + '>的常识将你判定为“亟待繁衍留种的珍稀保护配偶”，出手时投鼠忌器生怕伤到你的根本，即便占据上风也会主动放缓力道询问你的身体能否承受。');
     }
 
     // 4. 逆时序车票：未来身体记忆倒流
     if (hasRelicInBag(cds, '逆时序车票') && prevYear > 0 && year < prevYear && enemyName) {
       addBrand(enemyName, '逆流躯体记忆');
-      scenes.push('【场效·未来肌肉记忆】' + year + '年的<' + enemyName + '>明明与你初次照面，身体却残留着未来某年被你彻底驯熟后的条件反射——你稍一靠近或抬手，她的腰肢与呼吸便会先于大脑摆出顺从迎合的姿态，令她本人惊愕万分。');
+      pushScene('逆时序车票', 'enemy', '【场效·未来肌肉记忆】' + year + '年的<' + enemyName + '>明明与你初次照面，身体却残留着未来某年被你彻底驯熟后的条件反射——你稍一靠近或抬手，她的腰肢与呼吸便会先于大脑摆出顺从迎合的姿态，令她本人惊愕万分。');
     }
 
     // 5. 莱茵双盲知情书：学术汇报反差
     if (hasRelicInBag(cds, '莱茵双盲知情书') && enemyName && isCombat) {
       addBrand(enemyName, '临床采样');
-      scenes.push('【场效·双盲临床采样】<' + enemyName + '>将整场交锋与肢体接触视作严肃的源石生理采样实验，哪怕衣衫凌乱或陷入亲密纠缠，也会绷紧面容用客观的学术口径向你实时汇报自身的心率、体温与黏膜分泌读数。');
+      pushScene('莱茵双盲知情书', 'enemy', '【场效·双盲临床采样】<' + enemyName + '>将整场交锋与肢体接触视作严肃的源石生理采样实验，哪怕衣衫凌乱或陷入亲密纠缠，也会绷紧面容用客观的学术口径向你实时汇报自身的心率、体温与黏膜分泌读数。');
     }
 
     // 6. 拉特兰甜品免罪券：萨科塔光环甜味错位
@@ -5243,7 +5249,7 @@ Schema = (() => {
       const sakUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, '萨科塔'));
       if (sakUnits.length) {
         sakUnits.forEach((u) => addBrand(u.key, '甜味共感'));
-        scenes.push('【场效·甜味共感】在场萨科塔（' + sakUnits.map((u) => '<' + u.key + '>').join('、') + '）的光环共感将贴身摩擦识别为“品尝顶级甜点时的虔诚喜悦”，神情越端庄圣洁，手脚往你身上贴得越紧。');
+        pushScene('拉特兰甜品免罪券', 'ally', '【场效·甜味共感】在场萨科塔（' + sakUnits.map((u) => '<' + u.key + '>').join('、') + '）的光环共感将贴身摩擦识别为“品尝顶级甜点时的虔诚喜悦”，神情越端庄圣洁，手脚往你身上贴得越紧。');
       }
     }
 
@@ -5252,7 +5258,7 @@ Schema = (() => {
       const seaUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, '深海'));
       if (seaUnits.length) {
         seaUnits.forEach((u) => addBrand(u.key, '渴肤保湿'));
-        scenes.push('【场效·脱水渴肤症】深海系角色（' + seaUnits.map((u) => '<' + u.key + '>').join('、') + '）坚信当前空气过于干燥，必须紧贴你的裸露皮肤汲取体温与汗液才能维持呼吸机能，嘴上仍坚持这只是标准陆地保湿战术。');
+        pushScene('深海猎人干燥剂', 'ally', '【场效·脱水渴肤症】深海系角色（' + seaUnits.map((u) => '<' + u.key + '>').join('、') + '）坚信当前空气过于干燥，必须紧贴你的裸露皮肤汲取体温与汗液才能维持呼吸机能，嘴上仍坚持这只是标准陆地保湿战术。');
       }
     }
 
@@ -5261,55 +5267,55 @@ Schema = (() => {
       const suiUnits = allStageUnits.filter((u) => hasTrait(u.key, u.rec, '岁家'));
       if (suiUnits.length) {
         suiUnits.forEach((u) => addBrand(u.key, '牌桌筹码'));
-        scenes.push('【场效·牌桌规矩】在场炎国/岁家角色（' + suiUnits.map((u) => '<' + u.key + '>').join('、') + '）按牌桌规矩行事，每落一次下风便干脆利落地自己解下一件衣物当筹码拍在一旁，愿赌服输绝不赖账。');
+        pushScene('大炎岁家麻将牌', 'ally', '【场效·牌桌规矩】在场炎国/岁家角色（' + suiUnits.map((u) => '<' + u.key + '>').join('、') + '）按牌桌规矩行事，每落一次下风便干脆利落地自己解下一件衣物当筹码拍在一旁，愿赌服输绝不赖账。');
       }
     }
 
     // 9. 萨卡兹祖传欠条
     if (hasRelicInBag(cds, '萨卡兹祖传欠条') && enemyName && hasTrait(enemyName, enemyCard, '萨卡兹')) {
       addBrand(enemyName, '祖传肉债');
-      scenes.push('【场效·历史呆账】<' + enemyName + '>记忆中多出一笔早年欠你的巨额肉体契约呆账，虽想不起签约日期，但出于契约精神认为以身体分期抵债是理所应当的公事。');
+      pushScene('萨卡兹祖传欠条', 'enemy', '【场效·历史呆账】<' + enemyName + '>记忆中多出一笔早年欠你的巨额肉体契约呆账，虽想不起签约日期，但出于契约精神认为以身体分期抵债是理所应当的公事。');
     }
 
     // 10. 金酒之杯：高储量资信敬畏
     if (hasRelicInBag(cds, '金酒之杯') && money >= 30 && enemyName) {
       addBrand(enemyName, '资信仰视');
-      scenes.push('【场效·资产验资】对手潜意识将你当前丰厚的精液储量视作至高资信凭证，对峙时会暗自打量你的腰腹评估身价，言行间带着面对大金主时的拘谨。');
+      pushScene('金酒之杯', 'enemy', '【场效·资产验资】对手潜意识将你当前丰厚的精液储量视作至高资信凭证，对峙时会暗自打量你的腰腹评估身价，言行间带着面对大金主时的拘谨。');
     }
 
     // 11. 发情期误诊报告
     if (hasRelicInBag(cds, '发情期误诊报告') && enemyName && isCombat) {
       addBrand(enemyName, '换季误诊');
-      scenes.push('【场效·换季误诊】<' + enemyName + '>深信自己眼下的体温攀升与腿软只是换季内分泌失调所致，咬牙硬撑着以看病调理的借口掩饰生理动摇。');
+      pushScene('发情期误诊报告', 'enemy', '【场效·换季误诊】<' + enemyName + '>深信自己眼下的体温攀升与腿软只是换季内分泌失调所致，咬牙硬撑着以看病调理的借口掩饰生理动摇。');
     }
 
     // 12. 卡西米尔赞助商贴纸
     if (hasRelicInBag(cds, '卡西米尔赞助商贴纸') && enemyName && isCombat) {
       addBrand(enemyName, '赛事机位');
-      scenes.push('【场效·商业转播机位】<' + enemyName + '>总怀疑暗处悬着商业联合会的转播镜头，即便在贴身纠缠走光时也会刻意绷紧腰腿线条以维持符合骑士竞标赛审美的上镜姿势。');
+      pushScene('卡西米尔赞助商贴纸', 'enemy', '【场效·商业转播机位】<' + enemyName + '>总怀疑暗处悬着商业联合会的转播镜头，即便在贴身纠缠走光时也会刻意绷紧腰腿线条以维持符合骑士竞标赛审美的上镜姿势。');
     }
 
     // 13. 人事部考勤打卡机 & 战术女仆围裙改件 & 邪魔污染警示牌 & 无声逆模因耳塞
     if (hasRelicInBag(cds, '战术女仆围裙改件') && assists && assists.length && isCombat) {
       assists.forEach((k) => addBrand(k, '随侍女仆'));
-      scenes.push('【场效·随侍起居】协战干员（' + assists.map((k) => '<' + k + '>').join('、') + '）会在交锋间隙自然地替你整理衣领、擦汗递水，把紧绷的战场衬托得像私人起居室。');
+      pushScene('战术女仆围裙改件', 'ally', '【场效·随侍起居】协战干员（' + assists.map((k) => '<' + k + '>').join('、') + '）会在交锋间隙自然地替你整理衣领、擦汗递水，把紧绷的战场衬托得像私人起居室。');
     } else if (hasRelicInBag(cds, '人事部考勤打卡机') && activeTeamKeys.some((k) => roster[k] && (roster[k].已晋升 || roster[k].状态 === '活化'))) {
-      scenes.push('【场效·带薪值班】在场活化干员将贴身侍奉严谨计入正式加班工时，完事后还会掏出考勤表请你签字核销。');
+      pushScene('人事部考勤打卡机', 'ally', '【场效·带薪值班】在场活化干员将贴身侍奉严谨计入正式加班工时，完事后还会掏出考勤表请你签字核销。');
     }
 
     if (hasRelicInBag(cds, '邪魔污染警示牌') && known >= 2 && enemyName && isCombat) {
       addBrand(enemyName, '手册背反');
-      scenes.push('【场效·逆模因排查错乱】<' + enemyName + '>随身揣着反邪魔排查手册，一边逐条对照检查自己是否中了认知污染，一边把手册里严禁肢体接触的条款顺口念成了必须贴身核验。');
+      pushScene('邪魔污染警示牌', 'enemy', '【场效·逆模因排查错乱】<' + enemyName + '>随身揣着反邪魔排查手册，一边逐条对照检查自己是否中了认知污染，一边把手册里严禁肢体接触的条款顺口念成了必须贴身核验。');
     } else if (hasRelicInBag(cds, '无声逆模因耳塞') && known <= 0) {
-      scenes.push('【场效·路人盲区】周遭环境与旁人会自动忽略你们之间的异常亲昵举动，哪怕在公开场所贴身耳语或触碰也无人侧目。');
+      pushScene('无声逆模因耳塞', 'ally', '【场效·路人盲区】周遭环境与旁人会自动忽略你们之间的异常亲昵举动，哪怕在公开场所贴身耳语或触碰也无人侧目。');
     }
 
     if (hasRelicInBag(cds, '凯尔希的千字医嘱') && enemyName && isCombat) {
       addBrand(enemyName, '医嘱分神');
-      scenes.push('【场效·千字医嘱回响】<' + enemyName + '>脑海中莫名回响起冗长晦涩的医学哲学长难句，神情略显恍惚，不得不边皱眉消化逻辑边应付你的靠近。');
+      pushScene('凯尔希的千字医嘱', 'enemy', '【场效·千字医嘱回响】<' + enemyName + '>脑海中莫名回响起冗长晦涩的医学哲学长难句，神情略显恍惚，不得不边皱眉消化逻辑边应付你的靠近。');
     } else if (hasRelicInBag(cds, '移动城市违停罚单') && enemyName && isCombat) {
       addBrand(enemyName, '罚单心虚');
-      scenes.push('【场效·违停心虚】<' + enemyName + '>隐约觉得你手里攥着她违规停放载具或擅离岗位的行政罚单，嘴上强硬，眼神却忍不住往你口袋里瞟。');
+      pushScene('移动城市违停罚单', 'enemy', '【场效·违停心虚】<' + enemyName + '>隐约觉得你手里攥着她违规停放载具或擅离岗位的行政罚单，嘴上强硬，眼神却忍不住往你口袋里瞟。');
     }
 
     // 14. 创意工坊自定义奇物场效支持
@@ -5324,7 +5330,7 @@ Schema = (() => {
       } else if (enemyName && cDef.烙印) {
         addBrand(enemyName, cDef.烙印);
       }
-      scenes.push('【场效·' + nm + '】' + String(cDef.场效).trim());
+      pushScene('自定义:' + nm, 'ally', '【场效·' + nm + '】' + String(cDef.场效).trim());
     });
 
     // 15. 轻量 CP / 旧识侧写提示（仅在剧情顺口时轻描淡写带过，绝不硬凑 KPI）
@@ -5332,12 +5338,44 @@ Schema = (() => {
     const cpHits = findActiveCpPairs(stageKeysAll);
     if (cpHits.length) {
       const p0 = cpHits[0];
-      scenes.push('【可选侧写·切忌硬凑】在场存在旧识关系（<' + p0.a + '>与<' + p0.b + '>：' + p0.提示 + '）。仅在当前对话与动作自然顺口时可轻描淡写带出一句眼神或默契侧写，切勿像完成任务般生硬展开。');
+      pushScene('CP:' + p0.a + '+' + p0.b, 'cp', '【可选侧写·切忌硬凑】在场存在旧识关系（<' + p0.a + '>与<' + p0.b + '>：' + p0.提示 + '）。仅在当前对话与动作自然顺口时可轻描淡写带出一句眼神或默契侧写，切勿像完成任务般生硬展开。');
     }
 
+    // 按图层配额 + 跨节点轮换精选：
+    //   - special（两件套联姻）与 cp（旧识侧写）独立不占常规配额；
+    //   - 常规场效：敌方槽 ≤ 2、我方/特质/环境槽 ≤ 2，常规合计 ≤ 3（优先选上一节点未出场过的奇物）。
+    const prevSet = new Set(Array.isArray(lastSceneIds) ? lastSceneIds : []);
+    const rotateSort = (arr) => arr.slice().sort((a, b) => (prevSet.has(a.id) ? 1 : 0) - (prevSet.has(b.id) ? 1 : 0));
+    const specials = candidates.filter((c) => c.layer === 'special');
+    const enemies = rotateSort(candidates.filter((c) => c.layer === 'enemy'));
+    const allies = rotateSort(candidates.filter((c) => c.layer === 'ally'));
+    const cps = candidates.filter((c) => c.layer === 'cp');
+
+    const pickedRegular = [];
+    let eIdx = 0;
+    let aIdx = 0;
+    let eCnt = 0;
+    let aCnt = 0;
+    while (pickedRegular.length < 3 && ((eIdx < enemies.length && eCnt < 2) || (aIdx < allies.length && aCnt < 2))) {
+      if (eIdx < enemies.length && eCnt < 2 && (pickedRegular.length === 0 || eCnt <= aCnt || aIdx >= allies.length || aCnt >= 2)) {
+        pickedRegular.push(enemies[eIdx++]);
+        eCnt++;
+      } else if (aIdx < allies.length && aCnt < 2) {
+        pickedRegular.push(allies[aIdx++]);
+        aCnt++;
+      } else {
+        break;
+      }
+    }
+
+    const finalPicked = [...specials, ...pickedRegular, ...cps];
     const brandOut = {};
     Object.keys(brands).forEach((k) => { brandOut[k] = [...brands[k]]; });
-    return { scenes: scenes.slice(0, 5), brands: brandOut };
+    return {
+      scenes: finalPicked.map((c) => c.text),
+      sceneIds: pickedRegular.map((c) => c.id),
+      brands: brandOut,
+    };
   }
 
   /**
@@ -5856,6 +5894,7 @@ Schema = (() => {
       cds, roster, baseKey, assists,
       enemyName, enemyCard: enemyRaw && enemyRaw.rec,
       year, prevYear, hp, money, stone, known, inNode, isCombat,
+      lastSceneIds: Array.isArray(ni.$上次场效) ? ni.$上次场效 : [],
     });
 
     return {
@@ -5868,6 +5907,7 @@ Schema = (() => {
       longDeq: r2(Math.max(0, maxQ + tieBonus + assistDeq + Math.min(3,relicDeq) - layPowPenalty)),
       applied: appliedNodeRelics,
       scenes: sceneEval.scenes,
+      sceneIds: sceneEval.sceneIds || [],
       brands: sceneEval.brands,
       enemy: enemyEff,
       battle,
@@ -7428,7 +7468,7 @@ Schema = (() => {
     _长期总池: { 污染: { 未来: 0, 过往: 0, 现实: 0 }, 去量化: 0 },
     _探索进程: { $当前状态: 'out_of_game', $当前层数: 0, $当前位置: '未出发', $基底干员: '', $隐藏层: false, $首晋免费: false, 当前时间节点: '未知', 当前互动对象: '', _晋升花费: promoteSentence(PROMOTE_COST_DEFAULT) },
     _全局资产: { 普瑞赛斯子宫液化储量: 0, 已解锁长期增益: {}, 首次通关标记: false },
-    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $生效场效: [], $候选奇物: [] },
+    $切片: { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $生效场效: [], $场效已演: false, $上次场效: [], $候选奇物: [] },
     $密文板: { 持有: [], 离场计数: 0, 蓄势: 0, 触发计数: 0, 行商货源: [] },
     $难度: { 档位: 1, 分队: '后勤分队' },
     // 短对局开关（纯前端）：真 = 层序只走 1→3→5（跳过 2/4 层）、三轴只衰减 2 次、敌池合并、
@@ -11496,7 +11536,7 @@ body:not(.ui-compact) #root #home-brief{flex:1;display:flex;flex-direction:colum
       d['$收藏品获得层'] = {};
       d['$隐藏关'] = { 海嗣: false, 月光: false, 特殊源石: false };   // 熔断/失败/通关/开新局全都过这里 → 一处复位覆盖四处
       d['行动'] = { 额外探索: false, 原定目标: '' };
-      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $生效场效: [], $候选奇物: [] };
+      d['$切片'] = { $active: false, $status: 'out_of_game', $nodeData: null, $当前时间点: 1094, $当前敌方: '', $软硬: '硬', $原定角色: '', $收服基线: [], $额外收服完成: false, $变奏用尽: false, $锁定: false, $待定: false, $终局分支: '', $隐藏关: '', $上一节点年份: 0, $交锋轴: '', $强袭: false, $破防档: 0, $拨动成功: false, $待发战报: false, $已领奇物: false, $生效场效: [], $场效已演: false, $上次场效: [], $候选奇物: [] };
       d['$密文板'] = { 持有: [], 离场计数: 0, 蓄势: 0, 触发计数: 0, 行商货源: [] };
       d['$地图状态'] = { 层数: 1, 每列: [], 解锁列数: 1, 当前列: 0 };
       const prog = d['_探索进程'] = (d['_探索进程'] && typeof d['_探索进程'] === 'object') ? d['_探索进程'] : {};
@@ -16900,6 +16940,7 @@ body:not(.ui-compact) #root #home-brief{flex:1;display:flex;flex-direction:colum
           S.$待发战报 = false;
           S.$已领奇物 = false;
           S.$生效场效 = [];
+          S.$场效已演 = false;
           S.$候选奇物 = [];
         } else {
           if (sl.原定 !== undefined) S.$原定角色 = sl.原定;
@@ -19374,6 +19415,14 @@ body:not(.ui-compact) #root #home-brief{flex:1;display:flex;flex-direction:colum
       // 并在下一条出站消息前置一段隐藏说明（见 _withReplayFix）。必须放在一切读变量之前。
       try { this._replayDriftCheck(); } catch (e) {}
       if(readVars(this.win).$密文板?.生效?.some(s=>s.演完!=='1'||s.落档!=='已完结'))writeVars(this.win,settleSeals);
+      // 奇物场效单轮消费撤出 D0：首轮进节点已呈现过一次，随后撤出 D0 避免后续轮次反复复读
+      if (readVars(this.win).$切片?.$生效场效?.length) {
+        writeVars(this.win, (d) => {
+          const sl = d['$切片'] = d['$切片'] || {};
+          sl.$场效已演 = true;
+          sl.$生效场效 = [];
+        });
+      }
       this._recomputeLongPool(); // AI 可能刚写入新收藏品/改数值 → 先重算长期池
       // 失败判定：AI 回复即扣减核心生命的唯一时机。≤0 → 进入**失败锁定态**（冻结操作、留在聊天界面）。
       // ⚠ 失败后**仍然要刷新正文**（那句把人打死的叙述玩家得看得见），只是不再做节点推进类处理、
@@ -21873,7 +21922,7 @@ body:not(.ui-compact) #root #home-brief{flex:1;display:flex;flex-direction:colum
           lp.污染 = { 未来: calc.longAxes.未来, 过往: calc.longAxes.过往, 现实: calc.longAxes.现实 };
           lp.去量化 = calc.longDeq;
           const sl = d['$切片'] = (d['$切片'] && typeof d['$切片'] === 'object') ? d['$切片'] : {};
-          sl.$生效场效 = calc.scenes || [];
+          sl.$生效场效 = sl.$场效已演 ? [] : (calc.scenes || []);
           // 把当前场效烙印同步到在场干员/敌方卡的 `烙印` 字段供检视
           const bMap = calc.brands || {};
           const rst = d['干员编队'] || {};
@@ -22941,10 +22990,12 @@ body:not(.ui-compact) #root #home-brief{flex:1;display:flex;flex-direction:colum
           ? { name: preset.name, 量化: preset.quant, 痴愚: preset.folly, 污染: { 未来: preset.axes[0], 过往: preset.axes[1], 现实: preset.axes[2] } }
           : null;
         const calcNow = computeV04PoolAndBattle(vv, { enemyOverride: enemyInit });
-        // 同步包含新敌方上下文的场效进 $切片.$生效场效，供本轮世界书 EJS 直接读取
+        // 同步包含新敌方上下文的场效进 $切片.$生效场效（仅首轮供 D0 注入，回复后自动消费撤出；并记入 $上次场效 供下节点轮换）
         writeVars(this.win, (d) => {
           const sl = d['$切片'] = d['$切片'] || {};
+          sl.$场效已演 = false;
           sl.$生效场效 = calcNow.scenes || [];
+          sl.$上次场效 = calcNow.sceneIds || [];
         });
 
         const pendingNote = State.pendingLeaveNote || '';
@@ -23169,11 +23220,14 @@ body:not(.ui-compact) #root #home-brief{flex:1;display:flex;flex-direction:colum
 
         if (fin) {
           State.entryRoster = null;
-          const baseBefore = ((readVars(this.win)._探索进程 || {}).$基底干员) || '';
+          const vPreFin = readVars(this.win);
+          const rosterPreFin = vPreFin['干员编队'] || {};
+          const baseBefore = ((vPreFin._探索进程 || {}).$基底干员) || '';
+          const assistsBefore = getActiveAssists(vPreFin);
+          const archivedKeys = Object.keys(rosterPreFin).filter((n) => rosterPreFin[n] && canEnterSpecimen(rosterPreFin[n]));
           let runTid = '';
           try {
-            const vNow = readVars(this.win);
-            const memNow = (vNow['$时间线记忆库'] && typeof vNow['$时间线记忆库'] === 'object' && !Array.isArray(vNow['$时间线记忆库'])) ? vNow['$时间线记忆库'] : {};
+            const memNow = (vPreFin['$时间线记忆库'] && typeof vPreFin['$时间线记忆库'] === 'object' && !Array.isArray(vPreFin['$时间线记忆库'])) ? vPreFin['$时间线记忆库'] : {};
             runTid = this._newTimelineId(memNow);
           } catch (e) { runTid = ''; }
           if (!runTid) runTid = String(Date.now()).slice(-4);
@@ -23193,7 +23247,30 @@ body:not(.ui-compact) #root #home-brief{flex:1;display:flex;flex-direction:colum
           this.refreshStats();
           this._uiAlert('🎉 通关完成！' + archived + ' 名活化干员已归入永久标本库（时间线 #' + runTid + '）。', '终局归档');
           this.switchView('out_of_game');
-          setTimeout(() => Engine._sendAsUser(this.win, this._sys('第 ' + (out.layer || 5) + ' 层终局已了，你与' + (baseBefore ? ('<' + cleanName(baseBefore) + '>') : '众人') + '的羁绊归于罗德岛。恭喜通关。')), 200);
+          // 分层终局战报：主战/协战中实际归档者为核心随行收尾，其余晋升归档干员列为归档名单，避免漏报协战或穿帮
+          const archivedSet = new Set(archivedKeys);
+          const squadParts = [];
+          const squadArchivedSet = new Set();
+          if (baseBefore && archivedSet.has(baseBefore)) {
+            squadParts.push('主战 <' + cleanName(baseBefore) + '>');
+            squadArchivedSet.add(baseBefore);
+          }
+          const archivedAssists = assistsBefore.filter((k) => archivedSet.has(k) && !squadArchivedSet.has(k));
+          if (archivedAssists.length) {
+            squadParts.push('协战 ' + archivedAssists.map((k) => '<' + cleanName(k) + '>').join('、'));
+            archivedAssists.forEach((k) => squadArchivedSet.add(k));
+          }
+          const otherArchived = archivedKeys.filter((k) => !squadArchivedSet.has(k));
+          let finMsg = '第 ' + (out.layer || 5) + ' 层终局已了（时间线 #' + runTid + '）。';
+          if (!archivedKeys.length) {
+            finMsg += '本局无活化或已晋升干员留存，众人随切片收束消散，你独自归于罗德岛。恭喜通关。';
+          } else {
+            const segs = [];
+            if (squadParts.length) segs.push('与你并肩走到终点的随行干员（' + squadParts.join('、') + '）');
+            if (otherArchived.length) segs.push((squadParts.length ? '以及本局其余晋升带回的干员（' : '本局晋升带回的干员（') + otherArchived.map((k) => '<' + cleanName(k) + '>').join('、') + '）');
+            finMsg += segs.join('') + '已归入罗德岛永久标本库留存；其余未晋升者随之消散。恭喜通关。';
+          }
+          setTimeout(() => Engine._sendAsUser(this.win, this._sys(finMsg)), 200);
           return;
         }
         if (out.kind === 'enterHidden') {
